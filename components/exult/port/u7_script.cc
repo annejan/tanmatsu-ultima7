@@ -16,6 +16,7 @@
 //   answers                 list the answers on the screen
 //   expect WHAT             "talk" or "notalk": is a conversation going on?
 //   here X Y [X Y]          is the Avatar within 8 tiles of the one place or the other?
+//   moved X Y              is the Avatar away from there?
 //   walk DX DY MS [SPEED]   walk that way
 //   glide DX DY MS [TILES]  move so many tiles a second, through anything
 //   tp X Y Z                put the party somewhere else
@@ -60,6 +61,10 @@
 #	undef SDL_GetMouseState
 extern "C" int    SDL_PollEvent(SDL_Event* event);
 extern "C" Uint32 SDL_GetMouseState(int* x, int* y);
+#	ifndef ESP_PLATFORM
+void     u7_profile_long(bool keep);    // tools/host/pc_sys.cc
+unsigned u7_throws();
+#	endif
 
 namespace {
 	struct Sum {
@@ -80,6 +85,7 @@ namespace {
 	std::deque<SDL_Event> events;
 	Uint32                until = 0, since = 0;
 	unsigned              loops = 0;
+	Uint32                last_ms = 0;
 	double                last  = 0, mark_cost = 0;
 	bool                  started = false, busy = false, waiting = false;
 	int                   walk_x = 0, walk_y = 0, walk_speed = 125;
@@ -121,6 +127,11 @@ namespace {
 		}
 		static U7_file_stats before;
 		const U7_file_stats  f = u7_files_stats();
+#	ifndef ESP_PLATFORM
+		static unsigned throws;
+		u7_log("  throws: %u", u7_throws() - throws);
+		throws = u7_throws();
+#	endif
 		u7_log("  files: %u opened, %u not there, %u known; %u reads of %lu bytes; cache hits %lu; %u writes",
 			   f.opens - before.opens, f.failed - before.failed, f.known - before.known, f.reads - before.reads,
 			   f.bytes - before.bytes, f.hits - before.hits, f.writes - before.writes);
@@ -320,6 +331,13 @@ namespace {
 			const bool now  = conversation() && conversation()->get_num_faces_on_screen() > 0;
 			const bool want = !strcmp(s, "talk");
 			u7_log("SCRIPT %d: %s, expected %s", line_number, now == want ? "OK" : "FAILED", s);
+		} else if (cmd == "moved") {
+			// The walk from this place was a walk: in Serpent Isle's opening
+			// scene, and in front of a wall, nobody goes anywhere.
+			sscanf(r, "%d %d", &a, &b);
+			const auto t    = gwin->get_main_actor()->get_tile();
+			const bool away = abs(t.tx - a) + abs(t.ty - b) > 5;
+			u7_log("SCRIPT %d: %s, at %d,%d after %d,%d", line_number, away ? "OK" : "FAILED", t.tx, t.ty, a, b);
 		} else if (cmd == "here") {
 			c = d = -100;
 			sscanf(r, "%d %d %d %d", &a, &b, &c, &d);
@@ -476,12 +494,21 @@ void u7_measure(U7_mark mark, bool did_something) {
 		loops++;
 	} else if (did_something) {
 		add(sums[mark - U7_TICK], now - last);
+#	ifndef ESP_PLATFORM
+		static unsigned throws;
+		if (mark == U7_TICK && u7_throws() - throws > 2) {
+			u7_log("  %u throws in a turn", u7_throws() - throws);
+		}
+		throws = u7_throws();
+		u7_profile_long(mark == U7_TICK && now - last > 15);
+#	endif
 		if (mark == U7_TICK && now - last > 15) {
 			const auto t = Game_window::get_instance()->get_main_actor()->get_tile();
-			u7_log("  long tick: cost %.1f at %d,%d", now - last, t.tx, t.ty);
+			u7_log("  long tick: cost %.1f, %u ms at %d,%d", now - last, static_cast<unsigned>(SDL_GetTicks() - last_ms), t.tx, t.ty);
 		}
 	}
-	last = u7_cost();
+	last    = u7_cost();
+	last_ms = SDL_GetTicks();
 }
 
 #endif    // U7_SCRIPT

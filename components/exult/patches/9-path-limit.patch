@@ -1,0 +1,52 @@
+--- a/pathfinder/path.cc
++++ b/pathfinder/path.cc
+@@ -383,8 +383,9 @@
+ 	nodes.add(new Search_node(start, 0, max_cost, nullptr));
+ 	// Figure when to give up.
+ 	max_cost = client->get_max_cost(max_cost);
++	int          nodes_left = client->get_max_nodes();
+ 	Search_node* node;    // Try 'best' node each iteration.
+-	while ((node = nodes.pop()) != nullptr) {
++	while (nodes_left-- > 0 && (node = nodes.pop()) != nullptr) {
+ 		if (tracing) {
+ 			cout << "Goal: (" << goal.tx << ", " << goal.ty << ", " << goal.tz
+ 				 << "), Node: (" << node->get_tile().tx << ", "
+--- a/pathfinder/PathFinder.h
++++ b/pathfinder/PathFinder.h
+@@ -38,6 +38,12 @@
+ 	Pathfinder_client& operator=(Pathfinder_client&&)      = delete;
+ 	// Figure when to give up.
+ 	virtual int get_max_cost(int cost_to_goal) const;
++	// Tanmatsu: how many tiles to look at before giving up. A way that exists
++	// took 544 at most in the tests; without a limit a person who cannot get
++	// out of a room had 8,549 looked at in one turn, half a second here.
++	virtual int get_max_nodes() const {
++		return 2000;
++	}
+ 	// Figure cost for a single step.
+ 	virtual int get_step_cost(const Tile_coord& from, Tile_coord& to) const = 0;
+ 	// Estimate cost between two points.
+--- a/paths.cc
++++ b/paths.cc
+@@ -56,6 +56,10 @@
+ 	return max_cost > min_max_cost ? max_cost : min_max_cost;
+ }
+ 
++int Actor_pathfinder_client::get_max_nodes() const {
++	return npc == Game_window::get_instance()->get_main_actor() ? 10000 : 2000;
++}
++
+ int Actor_pathfinder_client::check_blocking(
+ 		const Tile_coord& from, const Tile_coord& to) const {
+ 	if (ignores_npcs()) {
+--- a/paths.h
++++ b/paths.h
+@@ -45,6 +45,8 @@
+ 	Actor_pathfinder_client(Actor* npc, int d = 0, bool ign = false);
+ 	// Figure when to give up.
+ 	int get_max_cost(int cost_to_goal) const override;
++	// Tanmatsu: the player's own way may take longer to find.
++	int get_max_nodes() const override;
+ 	// Figure cost for a single step.
+ 	int get_step_cost(const Tile_coord& frm, Tile_coord& to) const override;
+ 	// Estimate cost between two points.

@@ -48,6 +48,16 @@ void u7_heap(size_t* used, size_t* peak, bool peak_reset);
 /// 16 KB that the card's driver can read into directly.
 void* u7_card_buffer(size_t size);
 
+/// A block of memory that the game can do without; NULL if too little would
+/// be left for the game.
+void* u7_spare_memory(size_t size);
+
+/// Is there so little memory that the block above should be given back?
+bool u7_memory_low(void);
+
+/// Run this once beside the game, on the other core. False if it cannot.
+bool u7_run_beside(void (*work)(void*), void* arg);
+
 /// Leave the program (the scripted run is over).
 void u7_leave(void);
 

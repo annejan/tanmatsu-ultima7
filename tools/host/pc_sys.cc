@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <thread>
 
 extern int u7_engine_main(int argc, char* argv[]);
 static void prof_write();
@@ -150,6 +151,22 @@ void* u7_card_buffer(size_t size) {
 	return malloc(size);
 }
 
+void* u7_spare_memory(size_t size) {
+	return getenv("U7_NO_SPARE") ? nullptr : malloc(size);
+}
+
+// U7_LOW_AFTER=N: memory is low from the Nth question on.
+bool u7_memory_low(void) {
+	static int  asked = 0;
+	const char* after = getenv("U7_LOW_AFTER");
+	return after && ++asked >= atoi(after);
+}
+
+bool u7_run_beside(void (*work)(void*), void* arg) {
+	std::thread(work, arg).detach();
+	return true;
+}
+
 void u7_leave(void) {
 	if (getenv("U7_PROFILE")) {
 		prof_write();
@@ -185,6 +202,28 @@ static void on_prof(int, siginfo_t*, void* context) {
 			fp = f[0];
 		}
 	}
+}
+
+// Exceptions thrown so far. One cost 30 ms on the badge before port/u7_unwind.c.
+static std::atomic<unsigned> throws{0};
+extern "C" void              __real___cxa_throw(void*, void*, void (*)(void*)) __attribute__((noreturn));
+extern "C" void __attribute__((noreturn)) __wrap___cxa_throw(void* e, void* type, void (*end)(void*)) {
+	throws++;
+	__real___cxa_throw(e, type, end);
+}
+
+unsigned u7_throws() {
+	return throws;
+}
+
+// U7_PROFILE_LONG=1: only the turns of the main loop that took long.
+void u7_profile_long(bool keep) {
+	static const bool wanted = getenv("U7_PROFILE_LONG") != nullptr;
+	static int        from   = 0;
+	if (wanted && !keep) {
+		nsamples = from;
+	}
+	from = nsamples;
 }
 
 static void prof_write() {

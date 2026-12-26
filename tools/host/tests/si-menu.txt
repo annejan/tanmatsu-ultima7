@@ -1,0 +1,14 @@
+# args: --si film
+# The way of a player: title, menu, a new game with a name.
+wait 4000
+shot m1
+key 27
+wait 3000
+shot m2
+key 27
+wait 3000
+shot m3
+wait 3000
+shot m4
+mark menu
+leave

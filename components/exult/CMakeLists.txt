@@ -69,8 +69,13 @@ set(bridge_srcs
     port/u7_imagewin.cc
     port/u7_no_ogg.cc
 )
-# The scripted test run: debug builds only.
-if(NOT U7_RELEASE)
+# The scripted test run: debug builds, and "make build RELEASE=1 SCRIPT=1".
+if(NOT U7_RELEASE OR U7_RELEASE_SCRIPT)
+    set(with_script 1)
+else()
+    set(with_script 0)
+endif()
+if(with_script)
     list(APPEND bridge_srcs port/u7_script.cc)
 endif()
 
@@ -82,6 +87,7 @@ set(port_srcs
     port/sdl2_video.c
     port/u7_picture.c
     port/u7_tanmatsu.cpp
+    port/u7_unwind.c
     port/usb_mouse.c
 )
 
@@ -116,7 +122,7 @@ set_property(SOURCE ${tree}/imagewin/ibuf8.cc ${tree}/shapes/vgafile.cc ${tree}/
 set(engine_defines NDEBUG HAVE_CONFIG_H
     U7_ONE_CASE=true # the card's FAT: "a" and "A" are one name
     EXULT_DATADIR="/sd/ultima7/data")
-if(NOT U7_RELEASE)
+if(with_script)
     # The scripted test run stands between the engine and SDL's events
     # (port/u7_script.h).
     list(APPEND engine_defines SDL_PollEvent=u7_poll_event SDL_GetMouseState=u7_mouse_state)
@@ -128,6 +134,8 @@ set_property(SOURCE ${tree}/exult.cc APPEND PROPERTY COMPILE_DEFINITIONS main=u7
 
 # exit() goes back to the launcher (port/u7_tanmatsu.cpp).
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=exit")
+# A C++ exception took 30 ms (port/u7_unwind.c).
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=_Unwind_Find_FDE")
 
 # The toolchain's libstdc++ was configured without this, so each shared_ptr had
 # a FreeRTOS mutex: one allocation in internal memory for each object on the
@@ -136,6 +144,7 @@ target_compile_options(${COMPONENT_LIB} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-D_GLI
 
 if(U7_RELEASE)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE U7_RELEASE=1)
-else()
+endif()
+if(with_script)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE U7_SCRIPT=1)
 endif()

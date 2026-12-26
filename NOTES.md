@@ -1,7 +1,8 @@
 # NOTES: Ultima VII on the Tanmatsu
 
-State on 2026-12-26: The Black Gate runs on the badge by script (start, walks in Trinsic and Britain, a save and a load,
-music). Nobody has played it with the keys yet. All 13 PC tests pass, now built with `-funsigned-char` as on the badge.
+State on 2026-12-26, evening: The Black Gate ran on the badge by script (start, walks in Trinsic and Britain, a save and
+a load, music). The four faults of those runs are mended since then, on the PC only: "After the first badge runs". Nobody
+has played it with the keys yet, and Serpent Isle has not been on the badge.
 
 ## The human's answers
 - Go (2026-12-26).
@@ -124,7 +125,7 @@ in both).
 Core 1 does not read the map. The engine's objects, its shape cache and its file streams have no locks, and the
 main loop can give the time.
 
-App: debug 2,382,928 bytes, release 2,199,408, without `1-memory` 2,383,152; limit 3,276,800.
+App (in the evening, with all patches): debug 2,353,584 bytes, release 2,168,784, release with the script 2,183,488; limit 3,276,800.
 
 ## Tested on the PC, by script, screenshots looked at
 Both games: start, walk, a conversation with chosen answers to its end, save, load. The Black Gate also: title, menu, a
@@ -134,12 +135,73 @@ menu. The whole intro film ran to its end once; nobody looked at it.
 Not tested: a fight, spells, a dungeon, a full party, the end films, Serpent Isle's towns, 320x200 in this build, the
 keys and the mouse of the badge, how the sound sounds to a person, and Serpent Isle on the badge.
 
+## After the first badge runs (PC only, not on the badge yet)
+
+### The running game and the saves (`port/u7_files.cc`, `6-keep`, `7-file-size`)
+- The running game (`gamedat`, 200 files) is in memory, and on the card one file, `gamedat/game.u7r`, written at the
+  start of a new game, at a save and at a load. A saved game is one file too, always the plain form; the zip form can
+  still be loaded.
+- **Not a rename.** FatFs's `f_rename()` writes the new name, removes the old one and only then syncs, so a cut in
+  between can leave two names for one chain of clusters; to remove one frees the other's. Instead: write `NAME.new` with a
+  checksum at its end, sync, write `NAME`, remove `NAME.new`. At the next start a whole `NAME.new` is written to `NAME`
+  again, and a cut-off one is removed.
+- `tools/host/cut_test.py` stops the program at a step on the card, starts it again and looks whether the older or the
+  newer game is there, whole: The Black Gate and Serpent Isle, over an older save and for the first one, 0 failed. It
+  stops between two writes; a write that the card did in part, or a damaged FAT, is not in this test.
+- The emergency save (an error in the engine) writes saved game 0 and leaves the others and the running game: tested in both.
+- A full card: "Saving game failed!", the game goes on and the older save stays (`bg-full.txt`).
+- "Loading..." and "Saving Game" are on the screen while it works.
+
+| Million instructions, or as named | Before | Now |
+|---|---|---|
+| Start with a new game, The Black Gate | 975 | 408 |
+| Read from the card at that start, by the game's thread | 31.2 MB | 4.3 MB in 260 reads |
+| Load | 697 to 719 | 190 to 240 |
+| Save | 258 | 57 to 60 |
+| Files opened by a load and a save | 460 | about 13 |
+
+### The longest steps
+- **Exceptions.** The toolchain's libgcc looks for the place of a throw by reading all of `.eh_frame`, about 30 to 45 ms
+  each on the badge. The turns that took 377, 268 and 456 ms there have 4, 4 and 12 exceptions on the PC, all from
+  `U7exists()`; `5-badge` came after those runs and takes them away. `port/u7_unwind.c` makes a sorted index once, for all
+  others. Checked with the badge program's own `.eh_frame` (7,880 functions, 5,195 of 5,195 with C++ data right) and by
+  `tools/host/test_unwind.cc`. That this was the cause is worked out from counts; the badge has not confirmed it.
+- **SHAPES.VGA** (7.3 and 8.8 MB) is read into memory by a thread on core 1 during the start. A step of reading ahead did
+  up to 16 scattered card reads for it; now 4 at most in the walks, and most do none. On the PC the copy
+  is ready at once; on the badge it shares the card with the start, and may make that longer. When less than 8 MB
+  would be left the copy is not made, and it is given back when less than 4 MB are free. All three ways give the same sums.
+- **Music.** `isSequencePlaying()` waited until the synthesizer had read its messages, and that one is silent for a quarter
+  of a second before a new track: the game stood still for 138 ms in one turn. `8-music-wait` works the answer out.
+- **People with no way to go.** A search without a result looked at up to 8,549 tiles in one turn (117 million). One with a
+  result needed 544 at most (114 searches; 35 more had none). `9-path-limit` stops at 2,000, and at 10,000 for the player's own way. A way
+  that needs more than 2,000 is not found any more; none was seen in the tests.
+- What is left above 15 million in walks: those searches (15 to 30 million), and a jump or a load, which read four map
+  parts at once (200 to 330 million).
+- Many "long ticks" of the PC build are waiting in a loop, which counts as instructions there. The log now has the time too.
+
+### Exult's data files
+`tools/make_flx.sh` makes the three files from the submodule, byte for byte those used so far. They are **not** in the
+package. Exult gives its source tree out under GPL-2.0, but its FAQ says that the longer intro of Serpent Isle was restored
+from material of its artist. A search for 32-byte pieces found 20 of 157 source files with pieces of the
+games' own files (a few of them one piece in 40, which may be chance); faces of the companions are in it whole, and nearly all of the intro's music. `meditown.mid` was given to Exult
+by permission, and the origin of `mtgm.mid` is not stated. Whether to ship them is the owner's decision.
+
+### Serpent Isle
+The same scripts as for The Black Gate: `si-start`, `-menu`, `-walk`, `-talk`, `-town`, `-fight`, `-far`, `-sums`, `-save`,
+`-sound`, and `cut_test.py --game si`. The opening scene must be played to its end first: before that the player cannot walk, and the
+first versions of the tests passed without a step. The command `moved` now looks at that. Sums at 12 places, twice, and
+after a load are the same with and without `1-memory` (25 of 25). `si-new` (typing a name) and a real enemy are not tested.
+
+### Memory (engine's heap, PC, 32-bit, with the 1 MB cache and SHAPES.VGA)
+| Peak | `1-memory` | Without |
+|---|---|---|
+| 16 places, The Black Gate | 25.6 MB | 31.4 MB |
+| 12 places, Serpent Isle | 25.3 MB | 30.8 MB |
+
 ## Next
-1. The owner's play test: keys, mouse, typing a name, talk, volume.
-2. Saves and loads: `gamedat` in memory. The load and the start with the last game are to be measured again.
-3. `MakeEmergencySave()` without `std::filesystem`.
-4. Reading ahead: smaller card reads, or on core 1, as one bit can take 131 ms.
-5. Serpent Isle on the badge.
+1. A badge slot: the debug build, and `make build RELEASE=1 SCRIPT=1`, which writes the script's numbers to `ultima7-log.txt`.
+2. The owner's play test: keys, mouse, typing a name, talk, volume.
+3. The owner's decision about the three data files.
 
 ## Lessons for the skill
 - Exult 1.12.1 (Ultima VII, both parts) is a go on paper: 32-bit heap 6.3 MB at the start, 14.7 MB peak in Britain, 1.71 MB of RV32 code without scalers, a 400x240 redraw 0.9 M host instructions. Source: SCOUT.md. Badge: no. Belongs: choosing.md, "Worked examples".
@@ -167,3 +229,11 @@ keys and the mouse of the badge, how the sound sounds to a person, and Serpent I
 - "Is there a file" answered by an exception costs about 45 ms each on the badge: `linear_search_fdes` in the profile. Source: patches/5-badge.patch, 52 to 32 s of start. Badge: yes. Belongs: 6-slow.md.
 - `CMAKE_CONFIGURE_DEPENDS` on the patches of a folder does not see a new patch: name the folder too, and look for the change in the built tree before a badge run. It cost two runs. Source: components/exult/CMakeLists.txt. Badge: yes. Belongs: patching.md.
 - Cost on the PC says nothing about many small files on FAT: a save of 258 million instructions took 15 s, not 1 to 3. Count opened and written files, at 20 to 60 ms each. Source: host/badge run 5. Badge: yes. Belongs: choosing.md.
+- C++ exceptions cost 30 to 45 ms each with this toolchain, wherever they are caught: libgcc reads the whole `.eh_frame` for each frame of the stack. A sorted index made once, put in with `-Wl,--wrap=_Unwind_Find_FDE`, does without an engine change. Source: components/exult/port/u7_unwind.c, tools/host/test_unwind.cc. Badge: no (the cost: yes). Belongs: 6-slow.md, and a part for the port kit.
+- FatFs's rename is not one step: a power cut in it can leave two names for one cluster chain. Write a new file with a checksum, sync, write the real one, remove the new one; repair at the next start. Source: components/exult/port/u7_files.cc, ff.c. Badge: no. Belongs: storage-memory.md, saves.
+- A test for power cuts is cheap on the PC: count the writes and removals, stop the program at step N, start it again, for each N. Source: tools/host/cut_test.py. Badge: no. Belongs: diagnostics.md, tests on the host.
+- An engine that keeps its running game as hundreds of small files wants them in memory and as one file on the card. Source: components/exult/port/u7_files.cc. Badge: no (the slow save: yes). Belongs: storage-memory.md.
+- Look for `file_size()` helpers that read the whole file, and for "is it playing?" that waits for the audio thread. Both were in Exult. Source: patches 7 and 8. Badge: no. Belongs: 6-slow.md.
+- A PC instruction count takes waiting in a loop for work. Log the time next to it. Source: port/u7_script.cc. Badge: no. Belongs: choosing.md, the rate.
+- A test that walks must check that the hero moved. Two of ours passed while the opening scene held the player still. Source: `moved` in port/u7_script.cc. Badge: no. Belongs: diagnostics.md.
+- `timeout` on a test runner ends the runner, not the game it started; one ran on for an hour. An SDL program can take SIGTERM as a quit request that a hung loop never reads. Badge: no. Belongs: diagnostics.md.

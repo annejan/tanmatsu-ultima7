@@ -24,6 +24,12 @@ ifeq ($(RELEASE), 1)
 VARIANT := -release
 VARIANT_SDKCONFIG := ;sdkconfigs/release
 endif
+# RELEASE=1 SCRIPT=1: the release build that also plays test/script.txt from
+# the card and writes the script's lines to ultima7-log.txt. For measuring only.
+SCRIPT ?= 0
+ifeq ($(RELEASE)$(SCRIPT), 11)
+VARIANT := $(VARIANT)-script
+endif
 # MEMORY_CUTS=0: without components/exult/patches/1-memory.patch, to compare.
 MEMORY_CUTS ?= 1
 ifeq ($(MEMORY_CUTS), 0)
@@ -50,7 +56,7 @@ else
 $(error "This port runs on the Tanmatsu only: DEVICE=tanmatsu")
 endif
 
-IDF_PARAMS := -B $(BUILD) -DU7_RELEASE=$(RELEASE) -DU7_MEMORY_CUTS=$(MEMORY_CUTS) -DDEVICE=$(DEVICE) -DSDKCONFIG_DEFAULTS="$(SDKCONFIG_DEFAULTS)" -DSDKCONFIG=$(SDKCONFIG) -DIDF_TARGET=$(IDF_TARGET)
+IDF_PARAMS := -B $(BUILD) -DU7_RELEASE=$(RELEASE) -DU7_RELEASE_SCRIPT=$(SCRIPT) -DU7_MEMORY_CUTS=$(MEMORY_CUTS) -DDEVICE=$(DEVICE) -DSDKCONFIG_DEFAULTS="$(SDKCONFIG_DEFAULTS)" -DSDKCONFIG=$(SDKCONFIG) -DIDF_TARGET=$(IDF_TARGET)
 
 export IDF_PATH
 export IDF_TOOLS_PATH

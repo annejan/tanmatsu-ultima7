@@ -18,6 +18,7 @@
 #include <cstring>
 #include <iostream>
 #include <mutex>
+#include <stdexcept>
 #include <streambuf>
 #include <string>
 #include <vector>
@@ -49,9 +50,13 @@ extern "C" {
 #include "u7_first_config.h"
 #include "u7_script.h"
 #include "u7_sys.h"
+#include "u7_unwind.h"
 #include "usb_mouse.h"
 
 // exult.cc's main(), renamed in the build.
+// The linker script's start of the unwind data.
+extern "C" const char __eh_frame[];
+
 extern int u7_engine_main( int argc, char * argv[] );
 
 namespace
@@ -85,6 +90,32 @@ namespace
         }
         ESP_LOGW( TAG, "Allocation of %u bytes (caps 0x%x) failed in %s; internal %u free, PSRAM %u free", (unsigned)size, (unsigned)caps,
                   function ? function : "?", (unsigned)heap_caps_get_free_size( MALLOC_CAP_INTERNAL ), (unsigned)heap_caps_get_free_size( MALLOC_CAP_SPIRAM ) );
+    }
+
+    // One C++ exception, in microseconds.
+    unsigned throwCost()
+    {
+        const int64_t t = esp_timer_get_time();
+        try {
+            throw std::runtime_error( "a test" );
+        }
+        catch ( const std::exception & ) {
+        }
+        return static_cast<unsigned>( esp_timer_get_time() - t );
+    }
+
+    // Exult throws one for each file that it does not find.
+    void startUnwindIndex()
+    {
+#ifdef U7_SCRIPT
+        const unsigned before = throwCost();
+#endif
+        const int64_t t = esp_timer_get_time();
+        const unsigned functions = u7_unwind_start( __eh_frame );
+        u7_log( "Unwind index: %u functions in %u us", functions, static_cast<unsigned>( esp_timer_get_time() - t ) );
+#ifdef U7_SCRIPT
+        u7_log( "One exception: %u us before, %u us now", before, throwCost() );
+#endif
     }
 
     void writeFirstSettings()
@@ -134,6 +165,9 @@ namespace
     };
 
     void stopWithError( const char * what );
+#if defined( U7_RELEASE ) && defined( U7_SCRIPT )
+    void writeScriptLines();
+#endif
 
 #ifdef U7_SCRIPT
     // A test: the first line of test/script.txt is "# args: --bg --nomenu".
@@ -262,6 +296,7 @@ extern "C" void u7_tanmatsu_start( u7_fatal_fn fatal )
     heap_caps_malloc_extmem_enable( 0 );
 
     setenv( "HOME", U7_GAME_DIR, 1 );
+    startUnwindIndex();
     u7_files_recover( U7_GAME_DIR ); // exult.cfg after a power cut
     writeFirstSettings();
 
@@ -358,6 +393,9 @@ extern "C" void sdl2_tanmatsu_quit( void )
     }
     tpk_crashlog_pause( true );
     ESP_LOGI( TAG, "Quitting to the launcher" );
+#if defined( U7_RELEASE ) && defined( U7_SCRIPT )
+    writeScriptLines();
+#endif
 #ifndef U7_RELEASE
     tpk_profiler_stop( U7_GAME_DIR "/ultima7-profile.bin" );
 #endif
@@ -391,6 +429,43 @@ extern "C" void __wrap_exit( int status )
 
 // The badge's side of u7_sys.h.
 
+// The release build has no log. With SCRIPT=1 the script's lines are kept in
+// memory and go to the card at each MARK, so that writing them is not in the
+// numbers in between.
+#if defined( U7_RELEASE ) && defined( U7_SCRIPT )
+#define U7_LINES
+namespace
+{
+    std::mutex linesLock;
+    std::string lines;
+
+    void writeScriptLines()
+    {
+        const std::lock_guard<std::mutex> hold( linesLock );
+        static bool first = true;
+        FILE * f = fopen( U7_GAME_DIR "/ultima7-log.txt", first ? "w" : "a" );
+        if ( f != nullptr ) {
+            fwrite( lines.data(), 1, lines.size(), f );
+            fclose( f );
+            first = false;
+            lines.clear();
+        }
+    }
+
+    void keepLine( const char * line )
+    {
+        {
+            const std::lock_guard<std::mutex> hold( linesLock );
+            lines += line;
+            lines += '\n';
+        }
+        if ( strncmp( line, "MARK", 4 ) == 0 ) {
+            writeScriptLines();
+        }
+    }
+}
+#endif
+
 extern "C" void u7_log( const char * format, ... )
 {
     char line[240];
@@ -399,6 +474,9 @@ extern "C" void u7_log( const char * format, ... )
     vsnprintf( line, sizeof( line ), format, ap );
     va_end( ap );
     ESP_LOGI( TAG, "%s", line );
+#ifdef U7_LINES
+    keepLine( line );
+#endif
 }
 
 extern "C" double u7_cost( void )
@@ -417,6 +495,47 @@ extern "C" void u7_heap( size_t * used, size_t * peak, bool peak_reset )
 extern "C" void * u7_card_buffer( size_t size )
 {
     return heap_caps_aligned_alloc( 64, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA );
+}
+
+extern "C" void * u7_spare_memory( size_t size )
+{
+    // The game used 15 MB at most in the tests and goes on growing while the
+    // player goes to new places.
+    const size_t keep = 8 * 1024 * 1024;
+    return heap_caps_get_free_size( MALLOC_CAP_SPIRAM ) > size + keep ? heap_caps_malloc( size, MALLOC_CAP_SPIRAM ) : nullptr;
+}
+
+extern "C" bool u7_memory_low( void )
+{
+    return heap_caps_get_free_size( MALLOC_CAP_SPIRAM ) < 4 * 1024 * 1024;
+}
+
+namespace
+{
+    struct Work
+    {
+        void ( *work )( void * );
+        void * arg;
+    };
+
+    void besideTask( void * arg )
+    {
+        const Work w = *static_cast<Work *>( arg );
+        delete static_cast<Work *>( arg );
+        w.work( w.arg );
+        vTaskDeleteWithCaps( nullptr );
+    }
+}
+
+// Below the sound and the panel, which are on this core too.
+extern "C" bool u7_run_beside( void ( *work )( void * ), void * arg )
+{
+    Work * w = new Work{ work, arg };
+    if ( xTaskCreatePinnedToCoreWithCaps( besideTask, "u7-beside", 8192, w, 2, nullptr, 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT ) == pdPASS ) {
+        return true;
+    }
+    delete w;
+    return false;
 }
 
 extern "C" void u7_leave( void )

@@ -1,0 +1,22 @@
+# args: --si --nomenu
+# Over the borders of the 256x256 tile parts of the map, faster than anyone
+# walks: a town, the woods, the ice in the north.
+game
+wait 300
+hour 12
+tp 1000 1900 0
+wait 1500
+mark arrive
+glide -1 -1 12000 20
+mark northwest
+glide 1 0 14000 20
+mark east
+glide 0 1 14000 20
+mark south
+shot far
+sum
+save 1
+load 1
+wait 500
+sum
+leave

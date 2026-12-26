@@ -1,0 +1,81 @@
+# args: --si --nomenu
+# (The keys: the opening scene, in which the player cannot walk.)
+# Saves over an older one, loads it, and has two saved games.
+game
+walk -100 0 4000
+wait 12000
+expect talk
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+expect notalk
+save 1
+tp 960 2400 0
+wait 500
+save 1
+save 2
+mark saves
+tp 1000 1900 0
+wait 500
+load 1
+here 960 2400
+walk 50 0 3000
+moved 960 2400
+save 2
+load 1
+load 2
+mark loads
+leave

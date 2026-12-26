@@ -4,6 +4,7 @@
 *.exe
 *.bin
 *.flx
+/flx/
 *.FLX
 *.vga
 *.VGA

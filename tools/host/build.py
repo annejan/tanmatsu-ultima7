@@ -63,7 +63,7 @@ obj(os.path.join(ROOT, "tools/host/pc_sys.cc"), cxx)
 kit = f" -I{ROOT}/tools/host/shim -I{ROOT}/port-kit/components/tpk_audio/include"
 obj(os.path.join(ROOT, "tools/host/pc_audio.cc"), cxx + kit)
 obj(os.path.join(C, "port/sdl2_audio.c"), f"{common} -I{C}/port -I/usr/include/SDL2{kit}", "cc")
-libs = f"-L{ROOT}/host/lib32 -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lSDL2 -lz -lpthread"
+libs = f"-L{ROOT}/host/lib32 -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=__cxa_throw -lSDL2 -lz -lpthread"
 lines.append("build ultima7: link " + " ".join(objs) + f"\n  libs = {libs}")
 lines.append("default ultima7")
 with open(os.path.join(OUT, "build.ninja"), "w") as f:

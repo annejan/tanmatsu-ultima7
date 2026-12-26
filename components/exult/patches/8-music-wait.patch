@@ -1,0 +1,30 @@
+--- a/audio/midi_drivers/LowLevelMidiDriver.cpp
++++ b/audio/midi_drivers/LowLevelMidiDriver.cpp
+@@ -367,11 +367,24 @@
+ 		return false;
+ 	}
+ 
+-	waitTillNoComMessages();
+-
++	// Tanmatsu: the answer is what it will be after the waiting messages.
++	// Upstream waits for the synthesizer to read them, and that one leaves a
++	// silence of a quarter of a second before new music: the game stood still.
+ 	// load atomic using default memory order (no relaxation of any
+ 	// requirements)
+-	return playing[seq_num].load();
++	auto lock       = LockMutex();
++	bool will_play  = playing[seq_num].load();
++	for (auto waiting = messages; !waiting.empty(); waiting.pop()) {
++		const ComMessage& m = waiting.front();
++		if (m.sequence == seq_num) {
++			if (m.type == LLMD_MSG_PLAY) {
++				will_play = m.data.play.list != nullptr;
++			} else if (m.type == LLMD_MSG_FINISH) {
++				will_play = false;
++			}
++		}
++	}
++	return will_play;
+ }
+ 
+ void LowLevelMidiDriver::setSequenceRepeat(int seq_num, bool newrepeat) {

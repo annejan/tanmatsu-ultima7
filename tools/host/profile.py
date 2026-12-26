@@ -5,6 +5,7 @@
 
     U7_PROFILE=/tmp/p tools/host/run.py script.txt; tools/host/profile.py /tmp/p [function that must be in the stack]
 
+U7_PROFILE_LONG=1 keeps only the turns of the main loop that took long.
 Two lists: time in a function itself, and in it with all that it calls."""
 import collections
 import os

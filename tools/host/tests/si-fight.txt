@@ -1,0 +1,87 @@
+# args: --si --nomenu
+# (The keys: the opening scene, in which the player cannot walk.)
+# Inventory, combat, the ice in the north, the wood of the goblins.
+game
+walk -100 0 4000
+wait 12000
+expect talk
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+expect notalk
+wait 1500
+key i
+wait 1000
+shot f1
+key 27
+wait 500
+mark inventory
+hour 12
+tp 700 1300 0
+wait 2000
+key c
+walk 60 60 8000
+moved 700 1300
+shot f2
+key c
+mark combat
+tp 1000 600 0
+wait 2000
+shot f3
+walk 60 60 5000
+moved 1000 600
+mark far
+leave

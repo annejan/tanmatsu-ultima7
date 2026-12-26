@@ -36,6 +36,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <strings.h>
+
+#include <atomic>
 #include <cctype>
 #include <cerrno>
 #include <exception>
@@ -62,7 +65,7 @@ namespace {
 
 	constexpr int BLOCK     = 4096;
 	constexpr int NBLOCKS   = 256;    // 1 MB
-	constexpr int AHEAD     = 4;      // blocks in one read of the card, going forward
+	constexpr int AHEAD     = 8;      // blocks in one read of the card, going forward
 	constexpr int NBUCKETS  = 512;
 	constexpr int MAX_OPEN  = 8;
 	constexpr int NO_BLOCK  = -1;
@@ -185,8 +188,8 @@ namespace {
 	}
 
 	// The cached block, read from the card if it is not there. Call it with
-	// the lock held.
-	const uint8_t* get_block(int number, int block) {
+	// the lock held. `wanted`: so many blocks from here are needed now.
+	const uint8_t* get_block(int number, int block, int wanted) {
 		int s = find(number, block);
 		if (s != NO_BLOCK) {
 			stats.hits++;
@@ -199,7 +202,7 @@ namespace {
 		}
 		f.used = ++clock_now;
 		// A reader that goes forward gets the next blocks in the same read.
-		int count = block > 0 && find(number, block - 1) != NO_BLOCK ? AHEAD : 1;
+		int count = block > 0 && find(number, block - 1) != NO_BLOCK ? AHEAD : std::min(wanted, AHEAD);
 		const off start = static_cast<off>(block) * BLOCK;
 		while (count > 1 && (start + static_cast<off>(count - 1) * BLOCK >= f.size || find(number, block + count - 1) != NO_BLOCK)) {
 			count--;
@@ -235,14 +238,102 @@ namespace {
 		return memory + static_cast<size_t>(s) * BLOCK;
 	}
 
+	// ---- the pictures of all things ----
+
+	// SHAPES.VGA of the game that is played (7 to 9 MB) is read from its first
+	// to its last byte by a thread on the other core while the game starts.
+	// What is there already needs no card, and no lock. Without this a step
+	// into a new part of the map read up to 16 pieces of it, all over the
+	// file, in one turn of the main loop.
+	struct {
+		std::atomic<int> file{-1};
+		std::atomic<int> blocks{0};    // so many are there
+		uint8_t*         bytes = nullptr;
+		std::string      path;
+		off              size = 0;
+	} pictures;
+
+	void read_pictures(void*) {
+		constexpr int PIECE = 8;    // blocks
+		const double  from  = u7_cost();
+		const int     fd    = open(pictures.path.c_str(), O_RDONLY);
+		auto*         piece = static_cast<uint8_t*>(u7_card_buffer(static_cast<size_t>(PIECE) * BLOCK));
+		off           at    = 0;
+		while (fd >= 0 && piece && at < pictures.size) {
+			const auto n = read(fd, piece, static_cast<size_t>(PIECE) * BLOCK);
+			if (n <= 0 || (n % BLOCK != 0 && at + n < pictures.size)) {
+				break;    // the rest is read as before
+			}
+			memcpy(pictures.bytes + at, piece, n);
+			at += n;
+			pictures.blocks.store(static_cast<int>((at + BLOCK - 1) / BLOCK), std::memory_order_release);
+		}
+		if (fd >= 0) {
+			close(fd);
+		}
+		free(piece);
+		u7_log("%s: %u of %u bytes in memory, cost %.1f", pictures.path.c_str(), static_cast<unsigned>(at),
+			   static_cast<unsigned>(pictures.size), u7_cost() - from);
+	}
+
+	void start_pictures(int number, const File& f) {
+		pictures.bytes = static_cast<uint8_t*>(u7_spare_memory(static_cast<size_t>(f.size)));
+		pictures.path  = f.path;
+		pictures.size  = f.size;
+		if (!pictures.bytes) {
+			u7_log("No memory to keep %s", f.path.c_str());
+			return;
+		}
+		pictures.file = number;
+		if (!u7_run_beside(read_pictures, nullptr)) {
+			u7_log("No thread to read %s", f.path.c_str());
+		}
+	}
+
+	// "<STATIC>/shapes.vga", not the other game's, which The Black Gate opens
+	// for the pictures of people.
+	bool is_pictures(const std::string& path) {
+		if (pictures.bytes || path.size() < 10 || strcasecmp(path.c_str() + path.size() - 10, "shapes.vga") != 0) {
+			return false;
+		}
+		const std::string own = get_system_path("<STATIC>/shapes.vga");
+		return strcasecmp(path.c_str(), own.c_str()) == 0;
+	}
+
+	// The game needs the memory more: back to reading from the card. Only the
+	// game's own thread reads these pictures, so nobody else is in there.
+	void drop_pictures_if_low() {
+		static int calls = 0;
+		if (++calls % 16 == 0 && pictures.blocks.load(std::memory_order_acquire) == static_cast<int>((pictures.size + BLOCK - 1) / BLOCK)
+			&& u7_memory_low()) {
+			pictures.file = -1;
+			free(pictures.bytes);    // `bytes` stays set: once is enough
+			u7_log("Little memory left: %s is read from the card again", pictures.path.c_str());
+		}
+	}
+
 	size_t cached_read(int number, off pos, char* to, size_t n) {
+		size_t done = 0;
+		if (number == pictures.file) {
+			drop_pictures_if_low();
+		}
+		if (number == pictures.file) {
+			const off end = std::min(pictures.size, static_cast<off>(pictures.blocks.load(std::memory_order_acquire)) * BLOCK);
+			if (pos < end) {
+				done = std::min<size_t>(n, static_cast<size_t>(end - pos));
+				memcpy(to, pictures.bytes + pos, done);
+				pos += done;
+				if (done == n) {
+					return n;
+				}
+			}
+		}
 		const std::lock_guard<std::mutex> hold(lock);
 		const off                         size = files[number]->size;
-		size_t                            done = 0;
 		while (done < n && pos < size) {
 			const int      block = static_cast<int>(pos / BLOCK);
 			const int      in    = static_cast<int>(pos % BLOCK);
-			const uint8_t* p     = get_block(number, block);
+			const uint8_t* p     = get_block(number, block, (in + static_cast<int>(std::min<size_t>(n - done, BLOCK * AHEAD)) + BLOCK - 1) / BLOCK);
 			if (!p) {
 				break;
 			}
@@ -873,6 +964,9 @@ namespace {
 			f->size = st.st_size;
 			number  = static_cast<int>(files.size());
 			files.push_back(std::move(f));
+			if (is_pictures(path)) {
+				start_pictures(number, *files[number]);
+			}
 		}
 		return std::make_unique<Owner<std::istream, Cached_reader>>(std::make_unique<Cached_reader>(number));
 	}

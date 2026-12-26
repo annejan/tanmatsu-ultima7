@@ -29,7 +29,7 @@ p.add_argument("--every", type=int, default=9)
 a = p.parse_args()
 WORK = os.path.join(ROOT, "host/run", f"cut-{a.game}")
 RUN = os.path.join(ROOT, "tools/host/run.py")
-A, B = {"bg": ("950 2200", "1000 1260"), "si": ("2500 1500", "1000 1900")}[a.game]
+A, B = {"bg": ("950 2200", "1000 1260"), "si": ("960 2400", "1000 1900")}[a.game]
 shutil.rmtree(WORK, ignore_errors=True)
 os.makedirs(WORK)
 

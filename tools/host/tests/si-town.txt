@@ -1,0 +1,78 @@
+# args: --si --nomenu
+# (The keys: the opening scene, in which the player cannot walk.)
+# A town by day: walks, full pictures.
+game
+walk -100 0 4000
+wait 12000
+expect talk
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+expect notalk
+hour 12
+tp 1000 1900 0
+wait 2500
+mark arrive
+shot t1
+full 20
+mark full
+walk 100 0 8000
+mark walk
+walk 0 -100 6000 62
+moved 1000 1900
+mark run
+shot t2
+leave
