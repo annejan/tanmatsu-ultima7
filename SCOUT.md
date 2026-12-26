@@ -1,7 +1,7 @@
 # Scout: Ultima VII (The Black Gate, Serpent Isle) with Exult on the Tanmatsu
 
 **Verdict: go, with small cuts, on Exult 1.12.1, as one ordinary app (no plugin).**
-A 32-bit PC build holds 6.3 MB of heap at the start in Trinsic and 13.9 to 14.7 MB while walking through Britain
+A 32-bit PC build holds 6.3 MB of heap at the start in Trinsic and 13.5 to 14.7 MB while walking through Britain
 by day (measured). The engine is 1.71 MB as RV32 code without its picture scalers (measured), about 2.6 MB with
 ESP-IDF (estimated; the limit is 3.2 MB). A full redraw at 400x240 is 0.9 million host instructions, about 4 ms
 (estimated).
@@ -108,7 +108,7 @@ Heap of the engine's own code only, in a `-m32` build; SDL and X11 are not count
   port: 10 to 15 s to start.
 - All reads go through one place (`U7open_in`, `files/utils.cc`, and `files/databuf.h`), so the cache is one
   file of port code.
-- Up to 34 game files are open at once in the strace log. The BSP's plain mount allows 10: use
+- I counted up to 34 game files at once in the strace log. The BSP's plain mount allows 10: use
   `bsp_storage_mount_advanced`.
 
 ## Sound
@@ -129,7 +129,7 @@ Heap of the engine's own code only, in a `-m32` build; SDL and X11 are not count
   windows (made for 320x200) fit, and it costs as much memory as 320x200. 320x200 with bars is the original view
   and can be a setting. 800x480 shows four times the world with tiny figures, and stalls longer.
 - The engine draws in 8 bits with a palette, in one buffer, and knows its dirty rectangle: what `tpk_display`
-  wants. 11 functions of `imagewin.cc` deal with SDL's surfaces.
+  wants.
 
 ## Keys and mouse
 
