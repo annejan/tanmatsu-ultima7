@@ -146,7 +146,9 @@ namespace
         char line[200] = "";
         if ( fgets( line, sizeof( line ), f ) != nullptr && strncmp( line, "# args:", 7 ) == 0 ) {
             for ( char * p = strtok( line + 7, " \r\n" ); p != nullptr; p = strtok( nullptr, " \r\n" ) ) {
-                args.emplace_back( p );
+                if ( strcmp( p, "film" ) != 0 ) { // a word for tools/host/run.py
+                    args.emplace_back( p );
+                }
             }
         }
         fclose( f );

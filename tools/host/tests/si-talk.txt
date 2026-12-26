@@ -1,0 +1,66 @@
+# args: --si --nomenu
+# Serpent Isle: the scene on the ship and its conversation, to its end.
+game
+walk -100 0 4000
+wait 12000
+expect talk
+shot s1
+mark ship
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+key 32
+wait 700
+shot s2
+expect notalk
+walk 100 60 4000
+shot s3
+mark talk
+leave

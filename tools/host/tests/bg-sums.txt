@@ -1,0 +1,107 @@
+# args: --bg --nomenu
+# Places all over the map, twice: play it with
+# and without the memory cuts (tools/host/build.py) and compare the numbers.
+game
+wait 500
+tp 1005 1252 0
+wait 250
+sum
+tp 1079 2214 0
+wait 250
+sum
+tp 2200 600 0
+wait 250
+sum
+tp 920 1130 0
+wait 250
+sum
+tp 1100 1700 0
+wait 250
+sum
+tp 640 500 0
+wait 250
+sum
+tp 2400 1500 0
+wait 250
+sum
+tp 300 1300 0
+wait 250
+sum
+tp 1600 900 0
+wait 250
+sum
+tp 2000 2400 0
+wait 250
+sum
+tp 700 2700 0
+wait 250
+sum
+tp 2800 2800 0
+wait 250
+sum
+tp 1500 400 0
+wait 250
+sum
+tp 400 2000 0
+wait 250
+sum
+tp 1750 1650 0
+wait 250
+sum
+tp 2500 300 0
+wait 250
+sum
+mark round1
+tp 1005 1252 0
+wait 250
+sum
+tp 1079 2214 0
+wait 250
+sum
+tp 2200 600 0
+wait 250
+sum
+tp 920 1130 0
+wait 250
+sum
+tp 1100 1700 0
+wait 250
+sum
+tp 640 500 0
+wait 250
+sum
+tp 2400 1500 0
+wait 250
+sum
+tp 300 1300 0
+wait 250
+sum
+tp 1600 900 0
+wait 250
+sum
+tp 2000 2400 0
+wait 250
+sum
+tp 700 2700 0
+wait 250
+sum
+tp 2800 2800 0
+wait 250
+sum
+tp 1500 400 0
+wait 250
+sum
+tp 400 2000 0
+wait 250
+sum
+tp 1750 1650 0
+wait 250
+sum
+tp 2500 300 0
+wait 250
+sum
+mark round2
+save 1
+load 1
+sum
+leave

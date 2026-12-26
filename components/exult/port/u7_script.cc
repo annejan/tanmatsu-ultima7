@@ -18,6 +18,7 @@
 //   walk DX DY MS [SPEED]   walk that way
 //   tp X Y Z                put the party somewhere else
 //   hour H                  set the clock
+//   sum                     a number for the ground and the things near the Avatar
 //   full N                  draw the whole picture N times, and measure it
 //   save N, load N          a saved game, measured
 //   shot NAME               write the picture as NAME.ppm
@@ -31,9 +32,12 @@
 #	include "actors.h"
 #	include "conversation.h"
 #	include "gameclk.h"
+#	include "chunks.h"
+#	include "chunkter.h"
 #	include "gamemap.h"
 #	include "gamewin.h"
 #	include "iwin8.h"
+#	include "objiter.h"
 #	include "schedule.h"
 #	include "u7_files.h"
 #	include "u7_sys.h"
@@ -186,6 +190,36 @@ namespace {
 		return uc ? uc->get_conversation() : nullptr;
 	}
 
+	// The same place in two builds must give the same numbers. People and
+	// animals walk about, so they do not count.
+	void sum() {
+		auto*      gwin   = Game_window::get_instance();
+		auto*      map    = gwin->get_map();
+		const auto t      = gwin->get_main_actor()->get_tile();
+		unsigned   ground = 0, things = 0, number = 0;
+		for (int dy = -4; dy <= 4; dy++) {
+			for (int dx = -4; dx <= 4; dx++) {
+				const int  cx    = (t.tx / c_tiles_per_chunk + dx + c_num_chunks) % c_num_chunks;
+				const int  cy    = (t.ty / c_tiles_per_chunk + dy + c_num_chunks) % c_num_chunks;
+				Map_chunk* chunk = map->get_chunk(cx, cy);
+				for (int y = 0; y < c_tiles_per_chunk; y++) {
+					for (int x = 0; x < c_tiles_per_chunk; x++) {
+						const ShapeID id = chunk->get_flat(x, y);
+						ground = ground * 31 + static_cast<unsigned>(id.get_shapenum() * 32 + id.get_framenum());
+					}
+				}
+				Object_iterator next(chunk->get_objects());
+				while (Game_object* obj = next.get_next()) {
+					if (!obj->as_actor()) {
+						things += static_cast<unsigned>((obj->get_shapenum() + 1) * (obj->get_tx() + 17 * obj->get_ty() + 293 * obj->get_lift() + 1));
+						number++;
+					}
+				}
+			}
+		}
+		u7_log("SUM at %d,%d: ground %08x, %u things %08x", t.tx, t.ty, ground, number, things);
+	}
+
 	void run_line(char* line) {
 		auto* gwin = Game_window::get_instance();
 		char  k[32] = "", s[160] = "";
@@ -282,6 +316,8 @@ namespace {
 			sscanf(r, "%d", &a);
 			gwin->get_clock()->set_hour(a);
 			gwin->get_clock()->set_palette();
+		} else if (cmd == "sum") {
+			sum();
 		} else if (cmd == "full") {
 			sscanf(r, "%d", &a);
 			for (int i = 0; i < a; i++) {
