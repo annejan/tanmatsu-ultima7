@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# The engine's static data without start values goes to PSRAM. The port's own
+# files stay in internal RAM: the mixer's block is read in the audio task.
+
+[scheme:u7_extram_bss]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:exult]
+archive: libexult.a
+entries:
+    if ESP_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        * (u7_extram_bss)
+        u7_picture (default)
+        u7_tanmatsu (default)
+        sdl2_audio (default)
+        sdl2_core (default)
+        sdl2_events (default)
+        sdl2_video (default)
+        usb_mouse (default)

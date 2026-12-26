@@ -1,0 +1,6 @@
+# args: film
+# Without a choice of game: Exult's own menu.
+wait 5000
+shot m1
+mark menu
+leave

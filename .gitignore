@@ -7,3 +7,17 @@
 *.FLX
 *.vga
 *.VGA
+# build
+/build/
+/build-*/
+sdkconfig
+sdkconfig.old
+sdkconfig_*
+managed_components
+.IDF_PATH
+.IDF_TOOLS_PATH
+/badgelink/
+__pycache__
+.cache
+*.bak
+*.old

@@ -1,0 +1,147 @@
+--- a/exult.cc
++++ b/exult.cc
+@@ -63,9 +63,8 @@
+ #include "mouse.h"
+ #include "palette.h"
+ #include "party.h"
+-#include "sdlrwopsistream.h"
+-#include "sdlrwopsostream.h"
+ #include "touchui.h"
++#include "u7_files.h"
+ #include "u7drag.h"
+ #include "ucmachine.h"
+ #include "utils.h"
+@@ -271,28 +270,8 @@
+ 	int  result;
+ 	Args parameters;
+ 
+-	// Use SDL_RWops for file I/O in the main game engine for better
+-	// cross-platform support.  Standalone utilities continue to default
+-	// to the default std::fstream-based file I/O to avoid taking an SDL
+-	// dependency.
+-	U7set_istream_factory(
+-			[](const char*             s,
+-			   std::ios_base::openmode mode) -> std::unique_ptr<std::istream> {
+-				auto file = std::make_unique<std::ifstream>(s, mode);
+-				if (file->good()) {
+-					return file;
+-				}
+-				return std::make_unique<SdlRwopsIstream>(s, mode);
+-			});
+-	U7set_ostream_factory(
+-			[](const char*             s,
+-			   std::ios_base::openmode mode) -> std::unique_ptr<std::ostream> {
+-				auto file = std::make_unique<std::ofstream>(s, mode);
+-				if (file->good()) {
+-					return file;
+-				}
+-				return std::make_unique<SdlRwopsOstream>(s, mode);
+-			});
++	// Tanmatsu: the port's own file streams, with a cache (port/u7_files.cc).
++	u7_files_start();
+ 
+ 	// Declare everything from the commandline that we're interested in.
+ 	parameters.declare("-h", &needhelp, true);
+@@ -568,29 +547,32 @@
+ 	std::cout << "Digital music : " << get_system_path("<MUSIC>") << std::endl;
+ 	std::cout << std::endl;
+ 
+-	// Check CRCs of our .flx files
+-	bool         crc_ok   = true;
+-	const char*  flexname = BUNDLE_CHECK(BUNDLE_EXULT_FLX, EXULT_FLX);
+-	const uint32 crc      = crc32(flexname);
+-	if (crc != EXULT_FLX_CRC32) {
+-		crc_ok = false;
+-		cerr << "exult.flx has a wrong checksum!" << endl;
+-	}
+-	flexname = BUNDLE_CHECK(BUNDLE_EXULT_BG_FLX, EXULT_BG_FLX);
+-	if (crc32(flexname) != EXULT_BG_FLX_CRC32) {
+-		crc_ok = false;
+-		cerr << "exult_bg.flx has a wrong checksum!" << endl;
+-	}
+-	flexname = BUNDLE_CHECK(BUNDLE_EXULT_SI_FLX, EXULT_SI_FLX);
+-	if (crc32(flexname) != EXULT_SI_FLX_CRC32) {
+-		crc_ok = false;
+-		cerr << "exult_si.flx has a wrong checksum!" << endl;
+-	}
+-
+ 	bool config_ignore_crc;
+ 	config->value("config/disk/no_crc", config_ignore_crc);
+ 	ignore_crc |= config_ignore_crc;
+ 
++	// Tanmatsu: only when asked for. They are half of the start (SCOUT.md).
++	// Check CRCs of our .flx files
++	bool crc_ok = true;
++	if (!ignore_crc) {
++		const char*  flexname = BUNDLE_CHECK(BUNDLE_EXULT_FLX, EXULT_FLX);
++		const uint32 crc      = crc32(flexname);
++		if (crc != EXULT_FLX_CRC32) {
++			crc_ok = false;
++			cerr << "exult.flx has a wrong checksum!" << endl;
++		}
++		flexname = BUNDLE_CHECK(BUNDLE_EXULT_BG_FLX, EXULT_BG_FLX);
++		if (crc32(flexname) != EXULT_BG_FLX_CRC32) {
++			crc_ok = false;
++			cerr << "exult_bg.flx has a wrong checksum!" << endl;
++		}
++		flexname = BUNDLE_CHECK(BUNDLE_EXULT_SI_FLX, EXULT_SI_FLX);
++		if (crc32(flexname) != EXULT_SI_FLX_CRC32) {
++			crc_ok = false;
++			cerr << "exult_si.flx has a wrong checksum!" << endl;
++		}
++	}
++
+ 	if (!ignore_crc && !crc_ok) {
+ 		cerr << "This usually means the file(s) mentioned above are "
+ 			 << "from a different version" << endl
+--- a/files/utils.cc
++++ b/files/utils.cc
+@@ -67,6 +67,12 @@
+ using std::ios;
+ using std::string;
+ 
++// Tanmatsu: on the card's file system (FAT) "a" and "A" are one name. A second
++// try in upper case is a second search for a file that is not there.
++#ifndef U7_ONE_CASE
++#	define U7_ONE_CASE false
++#endif
++
+ // Function prototypes
+ 
+ static void switch_slashes(string& name);
+@@ -325,7 +331,7 @@
+ 			// std::cout << "got it!" << std::endl;
+ 			return in;    // found it!
+ 		}
+-	} while (base_to_uppercase(name, ++uppercasecount));
++	} while (!U7_ONE_CASE && base_to_uppercase(name, ++uppercasecount));
+ 
+ 	// file not found.
+ 	throw file_open_exception(get_system_path(fname));
+@@ -358,7 +364,7 @@
+ 		if (out && out->good()) {
+ 			return out;    // found it!
+ 		}
+-	} while (base_to_uppercase(name, ++uppercasecount));
++	} while (!U7_ONE_CASE && base_to_uppercase(name, ++uppercasecount));
+ 
+ 	// file not found.
+ 	throw file_open_exception(get_system_path(fname));
+@@ -384,7 +390,7 @@
+ 		if (dir) {
+ 			return dir;    // found it!
+ 		}
+-	} while (base_to_uppercase(name, ++uppercasecount));
++	} while (!U7_ONE_CASE && base_to_uppercase(name, ++uppercasecount));
+ 	return nullptr;
+ }
+ 
+@@ -421,7 +427,7 @@
+ 			in.reset();
+ 			std::remove(name.c_str());
+ 		}
+-	} while (base_to_uppercase(name, ++uppercasecount));
++	} while (!U7_ONE_CASE && base_to_uppercase(name, ++uppercasecount));
+ 	std::remove(name.c_str());
+ #endif
+ }

@@ -1,0 +1,80 @@
+--- a/gamemap.cc
++++ b/gamemap.cc
+@@ -1810,6 +1810,13 @@
+ 			}
+ 		}
+ 	}
++	// Tanmatsu: a terrain that no chunk uses is read from the file again when needed.
++	for (auto*& ter : *chunk_terrains) {
++		if (ter && ter->unused()) {
++			delete ter;
++			ter = nullptr;
++		}
++	}
+ }
+ 
+ void Game_map::cache_out_schunk(int schunk) {
+--- a/objs/chunkter.cc
++++ b/objs/chunkter.cc
+@@ -156,7 +156,7 @@
+ 
+ void Chunk_terrain::set_flat(int tilex, int tiley, const ShapeID& id) {
+ 	if (!undo_shapes) {    // Create backup.
+-		undo_shapes = new ShapeID[256];
++		undo_shapes = new Packed_flat[256];
+ 		std::memcpy(
+ 				reinterpret_cast<char*>(undo_shapes),
+ 				reinterpret_cast<char*>(&shapes[0]), sizeof(shapes));
+--- a/objs/chunkter.h
++++ b/objs/chunkter.h
+@@ -32,12 +32,28 @@
+ /*
+  *  The flat landscape, 16x16 tiles:
+  */
++// Tanmatsu: 4 bytes a tile in place of a whole ShapeID.
++struct Packed_flat {
++	short       shape;
++	signed char frame;
++
++	Packed_flat& operator=(const ShapeID& id) {
++		shape = id.get_shapenum();
++		frame = id.get_framenum();
++		return *this;
++	}
++
++	operator ShapeID() const {
++		return ShapeID(shape, frame);
++	}
++};
++
+ class Chunk_terrain : public Game_singletons {
+-	ShapeID shapes[256];    // Id's.  The flat (non-RLE's) are
++	Packed_flat shapes[256];    // Id's.  The flat (non-RLE's) are
+ 	//   rendered here, the others are
+ 	//   turned into Game_objects in the
+ 	//   chunks that point to us.
+-	ShapeID*       undo_shapes;       // Set to prev. values when editing.
++	Packed_flat*   undo_shapes;       // Set to prev. values when editing.
+ 	int            num_clients;       // # of Chunk's that point to us.
+ 	bool           modified;          // Changed (by map-editor).
+ 	Image_buffer8* rendered_flats;    // Flats rendered for entire chunk.
+@@ -69,6 +85,10 @@
+ 		num_clients--;
+ 	}
+ 
++	bool unused() const {    // Tanmatsu
++		return num_clients <= 0 && !modified && !undo_shapes;
++	}
++
+ 	inline bool is_modified() {
+ 		return modified;
+ 	}
+@@ -83,7 +103,7 @@
+ 	}
+ 
+ 	inline Shape_frame* get_shape(int tilex, int tiley) {
+-		return shapes[16 * tiley + tilex].get_shape();
++		return ShapeID(shapes[16 * tiley + tilex]).get_shape();
+ 	}
+ 
+ 	// Set tile's shape.

@@ -1,0 +1,29 @@
+# args: --bg --nomenu
+# Trinsic, then Britain by day; walks, full pictures, a save and a load.
+game
+wait 1500
+mark start
+walk -100 60 6000
+mark trinsic-walk
+shot trinsic
+full 20
+mark trinsic-full
+hour 12
+tp 1005 1252 0
+wait 2500
+mark britain-arrive
+shot britain
+full 20
+mark britain-full
+walk 0 100 8000
+mark britain-walk
+walk 100 0 6000 62
+mark britain-run
+shot britain-run
+save 1
+mark after-save
+load 1
+mark after-load
+wait 1000
+shot loaded
+leave

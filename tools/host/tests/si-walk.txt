@@ -1,0 +1,17 @@
+# args: --si --nomenu
+# Serpent Isle: the start, a walk, a save and a load.
+game
+wait 4000
+shot start
+mark start
+walk -100 0 5000
+shot walk
+mark walk
+full 20
+mark full
+save 1
+load 1
+mark after-load
+wait 1000
+shot loaded
+leave

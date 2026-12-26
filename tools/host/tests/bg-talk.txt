@@ -1,0 +1,66 @@
+# args: --bg --nomenu
+# A conversation with Iolo in Trinsic, with answers chosen, to its end; then
+# a save, a load, and the same person again.
+game
+wait 2000
+expect notalk
+mark start
+talk 1
+wait 2500
+expect talk
+key 32
+wait 800
+answers
+choose job
+wait 1500
+shot t1
+key 32
+wait 800
+key 32
+wait 800
+answers
+expect talk
+choose Petre
+wait 1500
+key 32
+wait 800
+key 32
+wait 800
+expect talk
+choose Trinsic
+wait 1500
+shot t2
+key 32
+wait 800
+key 32
+wait 800
+answers
+expect talk
+choose bye
+wait 1500
+key 32
+wait 1500
+key 32
+wait 1500
+shot t3
+expect notalk
+mark talk
+save 1
+load 1
+wait 2000
+talk 1
+wait 2500
+expect talk
+key 32
+wait 800
+choose stables
+wait 1000
+shot t4
+key 32
+wait 800
+shot t5
+key 32
+wait 800
+shot t6
+mark again
+leave

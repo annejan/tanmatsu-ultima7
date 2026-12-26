@@ -1,0 +1,56 @@
+--- a/exult.cc
++++ b/exult.cc
+@@ -65,6 +65,7 @@
+ #include "party.h"
+ #include "touchui.h"
+ #include "u7_files.h"
++#include "u7_script.h"
+ #include "u7drag.h"
+ #include "ucmachine.h"
+ #include "utils.h"
+@@ -1220,6 +1221,7 @@
+ 		Mouse::mouse->hide();    // Turn off mouse.
+ 		Mouse::mouse_update = false;
+ 
++		U7_MEASURE(U7_LOOP, true);
+ 		// Get current time.
+ 		const uint32 ticks = SDL_GetTicks();
+ #if defined(_WIN32) && defined(USE_EXULTSTUDIO)
+@@ -1294,6 +1296,8 @@
+ 			gwin->start_actor(joy_aim_x, joy_aim_y, speed);
+ 		}
+ 
++		U7_MEASURE(U7_TICK, true);
++		[[maybe_unused]] const bool painting = gwin->is_dirty() || gwin->is_lerping_enabled();
+ 		// Lerping stuff...
+ 		const int lerp    = gwin->is_lerping_enabled();
+ 		bool      didlerp = false;
+@@ -1329,6 +1333,7 @@
+ 			// Reset it for lerping.
+ 			last_x = last_y = -1;
+ 		}
++		U7_MEASURE(U7_PAINT, painting);
+ 		// update mousecursor appearance if needed
+ 		if (last_speed_cursor + 100 < SDL_GetTicks() && !dragging) {
+ 			last_speed_cursor = SDL_GetTicks();
+@@ -1342,6 +1347,7 @@
+ 			Mouse::mouse_update) {    // If not, did mouse change?
+ 			Mouse::mouse->blit_dirty();
+ 		}
++		U7_MEASURE(U7_SHOW, true);
+ 	}
+ }
+ 
+--- a/usecode/ucmachine.h
++++ b/usecode/ucmachine.h
+@@ -111,6 +111,10 @@
+ 	void init_conversation();
+ 	int  get_num_faces_on_screen() const;
+ 
++	Conversation* get_conversation() const {    // Tanmatsu: for port/u7_script.cc
++		return conv;
++	}
++
+ 	// intercept the next click_on_item intrinsic
+ 	virtual void         intercept_click_on_item(Game_object* obj)          = 0;
+ 	virtual Game_object* get_intercept_click_on_item() const                = 0;

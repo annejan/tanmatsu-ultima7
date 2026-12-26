@@ -1,0 +1,54 @@
+Ultima VII (Exult) for Tanmatsu
+===============================
+
+This app is built from Exult (https://exult.info), a free recreation of the
+game engine of Ultima VII: The Black Gate and Ultima VII Part Two: Serpent
+Isle (Origin Systems, 1992 and 1993). It needs the data of the original
+games, which is not part of this app. The parts have these licences.
+LICENSES/ has every licence text; REUSE.toml and the SPDX header of each
+source file say which file is under which.
+
+The app as a whole is under the GNU General Public License, version 2 or
+later (LICENSES/GPL-2.0-or-later.txt), because Exult is. Each part keeps its
+own licence. All of them allow this combination.
+
+1. Exult 1.12.1 (components/exult/exult, a git submodule) is copyright the
+   Exult Team, under the GNU General Public License, version 2 or later. The
+   changes of this port are in components/exult/patches, under the same
+   licence. With Exult come:
+   - the picture buffer classes (imagewin/), copyright (C) 1998-2022 Jeff
+     Freedman, under the GNU Library General Public License, version 2 or
+     later;
+   - the OPL synthesizer (audio/midi_drivers/fmopl.cpp), copyright (C)
+     1999/2000 Tatsuyuki Satoh, the ScummVM project and the Exult and
+     Pentagram teams, from AdPlug's LGPL version, in Exult under the GNU
+     General Public License, version 2 or later;
+   - minizip (files/zip), copyright (C) 1998 Gilles Vollant, under the zlib
+     licence.
+   Exult's own data files (exult.flx, exult_bg.flx, exult_si.flx), which go
+   on the card, are part of Exult and under its licence.
+
+2. SDL 2.32.10 (components/exult/SDL, a git submodule) is copyright (C)
+   1997-2025 Sam Lantinga, under the zlib licence. The app uses its header
+   files only.
+
+3. zlib 1.2.13 (components/exult/zlib, a git submodule) is copyright (C)
+   1995-2022 Jean-loup Gailly and Mark Adler, under the zlib licence.
+
+4. tanmatsu-port-kit (port-kit, a git submodule) is copyright (c) 2026 Anne
+   Jan Brouwer. The SPDX header of each of its files gives the licence: MIT,
+   BSD-2-Clause, or Unlicense OR CC0-1.0.
+
+5. The Tanmatsu port (main, components/exult/port, the build files and
+   tools) is copyright (c) 2026 Anne Jan Brouwer. The SPDX header of each
+   file gives its licence:
+   - GPL-2.0-or-later: the files that stand in the place of Exult's or use
+     its classes, the start-up glue and the build files of the engine
+     component.
+   - MIT: the SDL 2 layer and the picture (port/sdl2_*, port/usb_mouse.*,
+     port/u7_picture.c), from tanmatsu-fallout and tanmatsu-homm2, and the
+     tools.
+   - CC0-1.0: the Makefile, the top CMakeLists.txt and main/idf_component.yml.
+
+Ultima is a trademark of Electronic Arts. This port is not made, endorsed or
+supported by Electronic Arts or by the Exult Team.

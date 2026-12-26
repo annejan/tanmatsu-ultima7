@@ -1,0 +1,24 @@
+# args: --bg --nomenu
+# Inventory, combat with what is near, and a dungeon: how much memory and time.
+game
+wait 1500
+key i
+wait 1000
+shot f1
+key 27
+wait 500
+mark inventory
+hour 12
+tp 1100 1700 0
+wait 2000
+key c
+walk 60 60 8000
+shot f2
+key c
+mark combat
+tp 2200 600 0
+wait 2000
+shot f3
+walk 60 -60 5000
+mark far
+leave

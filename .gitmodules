@@ -1,0 +1,13 @@
+[submodule "components/exult/exult"]
+	path = components/exult/exult
+	url = https://github.com/exult/exult.git
+[submodule "components/exult/zlib"]
+	path = components/exult/zlib
+	url = https://github.com/madler/zlib.git
+[submodule "port-kit"]
+	path = port-kit
+	url = https://github.com/annejan/tanmatsu-port-kit
+[submodule "components/exult/SDL"]
+	path = components/exult/SDL
+	url = https://github.com/libsdl-org/SDL.git
+	shallow = true

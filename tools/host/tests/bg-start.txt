@@ -1,0 +1,5 @@
+# args: --bg --nomenu
+# The start only.
+game
+mark start
+leave

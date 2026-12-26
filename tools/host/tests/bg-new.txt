@@ -1,0 +1,44 @@
+# args: --bg film
+# The way of a player: the title, the menu, a new game with a name, the film,
+# the start in Trinsic.
+wait 3000
+key 27
+wait 2500
+key 27
+wait 2500
+click 200 154
+wait 3000
+key A
+key b
+key c
+wait 500
+shot n1
+key 13
+wait 500
+key 13
+wait 500
+shot n2
+key 13
+wait 4000
+shot n3
+game
+mark start
+key 27
+wait 1000
+click 212 82
+wait 1500
+shot n4
+click 140 28
+wait 500
+key M
+key y
+wait 500
+shot n5
+key 13
+wait 1500
+key 27
+wait 1000
+key 27
+wait 1000
+shot n6
+leave
