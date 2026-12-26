@@ -1,0 +1,17 @@
+--- a/files/utils.h
++++ b/files/utils.h
+@@ -115,9 +115,11 @@
+  */
+ inline size_t get_file_size(std::istream& in) {
+ 	const auto start = in.tellg();
+-	in.seekg(0);
+-	in.ignore(std::numeric_limits<std::streamsize>::max());
+-	const size_t len = in.gcount();
++	// Tanmatsu: ask the stream. Upstream reads the whole file to count its
++	// bytes: 25 of the 31 MB that a start read.
++	in.seekg(0, std::ios_base::end);
++	const auto   end = in.tellg();
++	const size_t len = end > 0 ? static_cast<size_t>(end) : 0;
+ 	in.seekg(start);
+ 	return len;
+ }

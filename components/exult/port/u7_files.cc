@@ -6,8 +6,20 @@
 // std::ifstream a start is 164 MB of reads (measured with strace on the PC,
 // SCOUT.md). Here the files that never change, STATIC of the two games and
 // Exult's own data folder, go through one cache of 4 KB blocks, and a file
-// stays open between two uses. Saved games and the running game (GAMEDAT)
-// are read and written without the cache.
+// stays open between two uses.
+//
+// The running game (the folder gamedat, some 200 small files) is in memory:
+// each file opened or made on the card costs 20 to 60 ms, 15 s for a save and
+// 31 s for a load on the badge. The card has it as one file, gamedat/game.u7r,
+// written when the engine has written the whole game (u7_game_keep()). So the
+// card always has a complete one, never half of an older and half of a newer.
+//
+// Every other file that is written (saved games, exult.cfg) is collected in
+// memory and written when it is closed: to NAME.new with a checksum, then to
+// NAME, then NAME.new goes. At each moment one of the two is complete, and
+// recover() puts it right after a power cut. Renaming would be one write less,
+// but on FAT it is not one step: the new name is on the card before the old
+// one is gone, and removing one of two names frees the clusters of both.
 //
 // files/utils.cc has a place for this: U7set_istream_factory().
 // U7ListFiles() at the end takes the place of files/listfiles.cc, which
@@ -26,9 +38,12 @@
 
 #include <cctype>
 #include <cerrno>
+#include <exception>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <istream>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <ostream>
@@ -373,48 +388,327 @@ namespace {
 		char large[4096];
 	};
 
-	class Writer final : public std::streambuf {
-	public:
-		explicit Writer(int f) : fd(f) {
-			setp(buf, buf + sizeof(buf));
-		}
+	// ---- writing safely ----
 
-		~Writer() override {
-			put();
-			if (close(fd) != 0) {
-				u7_log("A file did not close: errno %d", errno);
+	// For the test of power cuts (tools/host/cut_test.py): the program ends in
+	// the middle of the so-manieth step on the card.
+	int cut_at = 0;    // -1: the card is full
+
+	bool cut_now() {
+#ifdef U7_SCRIPT
+		return cut_at > 0 && --cut_at == 0;
+#else
+		return false;
+#endif
+	}
+
+	void cut() {
+		u7_log("CUT: the power is gone");
+		u7_leave();
+	}
+
+	bool remove_file(const std::string& path) {
+		if (cut_now()) {
+			cut();
+		}
+		return unlink(path.c_str()) == 0;
+	}
+
+	bool write_file(const std::string& path, const std::string& data) {
+		constexpr size_t PIECE = 16384;
+		if (cut_at < 0) {
+			u7_log("%s: the card is full, says the test", path.c_str());
+			return false;
+		}
+		const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+		if (fd < 0) {
+			u7_log("Could not write %s: errno %d", path.c_str(), errno);
+			return false;
+		}
+		// Through memory that the card's driver takes as it is, if there is any.
+		char* piece = static_cast<char*>(u7_card_buffer(PIECE));
+		bool  ok    = true;
+		for (size_t at = 0; ok && at < data.size(); at += PIECE) {
+			size_t      n    = std::min(PIECE, data.size() - at);
+			const char* from = data.data() + at;
+			if (piece) {
+				memcpy(piece, from, n);
+				from = piece;
 			}
+			const bool last = cut_now();
+			if (last) {
+				n /= 2;
+			}
+			ok = write(fd, from, n) == static_cast<ssize_t>(n);
+			stats.writes++;
+			if (last) {
+				cut();
+			}
+		}
+		free(piece);
+		const int error = errno;
+		if (!ok) {
+			u7_log("%s: a write failed, errno %d", path.c_str(), error);
+		}
+		// On the card, not only in a buffer, before an older file goes.
+		if (fsync(fd) != 0) {
+			ok = false;
+		}
+		if (close(fd) != 0) {
+			ok = false;
+		}
+		return ok;
+	}
+
+	uint32_t checksum(const char* p, size_t n) {    // FNV-1a
+		uint32_t h = 2166136261U;
+		while (n--) {
+			h = (h ^ static_cast<uint8_t>(*p++)) * 16777619U;
+		}
+		return h;
+	}
+
+	void add_number(std::string& s, uint32_t v) {
+		for (int i = 0; i < 4; i++) {
+			s.push_back(static_cast<char>(v >> (8 * i) & 0xff));
+		}
+	}
+
+	uint32_t get_number(const char* p) {
+		uint32_t v = 0;
+		for (int i = 0; i < 4; i++) {
+			v |= static_cast<uint32_t>(static_cast<uint8_t>(p[i])) << (8 * i);
+		}
+		return v;
+	}
+
+	bool read_file(const std::string& path, std::string& data) {
+		const int   fd = open(path.c_str(), O_RDONLY);
+		struct stat st;
+		if (fd < 0) {
+			return false;
+		}
+		stats.opens++;
+		bool ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode);
+		if (ok) {
+			constexpr size_t PIECE = 16384;
+			char*            piece = static_cast<char*>(u7_card_buffer(PIECE));
+			data.resize(st.st_size);
+			for (size_t at = 0; ok && at < data.size();) {
+				const size_t n = std::min(PIECE, data.size() - at);
+				const auto   m = read(fd, piece ? piece : &data[at], n);
+				ok             = m > 0;
+				if (ok) {
+					if (piece) {
+						memcpy(&data[at], piece, m);
+					}
+					at += m;
+					stats.reads++;
+					stats.bytes += m;
+				}
+			}
+			free(piece);
+		}
+		close(fd);
+		return ok;
+	}
+
+	std::set<std::string> recovered;    // folders, see recover()
+
+	std::string folder_of(const std::string& path) {
+		const auto slash = path.rfind('/');
+		return slash == std::string::npos ? "." : slash == 0 ? "/" : path.substr(0, slash);
+	}
+
+	// The end of NAME.new: a complete one can be told from half of one.
+	constexpr char   NEW_MAGIC[] = "U7NEW01";    // 8 bytes with its 0
+	constexpr size_t NEW_END     = sizeof(NEW_MAGIC) + 4;
+
+	bool replace_file(const std::string& path, std::string data) {
+		const std::string fresh = path + ".new";
+		const size_t      size  = data.size();
+		data.append(NEW_MAGIC, sizeof(NEW_MAGIC));
+		add_number(data, checksum(data.data(), data.size()));
+		if (!write_file(fresh, data)) {
+			unlink(fresh.c_str());    // the card is full: the older one stays
+			return false;
+		}
+		data.resize(size);
+		if (!write_file(path, data)) {
+			recovered.erase(folder_of(path));    // NAME.new stays, for recover()
+			return false;
+		}
+		remove_file(fresh);
+		return true;
+	}
+
+	bool ends_with(const std::string& s, const char* end) {
+		const size_t n = strlen(end);
+		return s.size() > n && s.compare(s.size() - n, n, end) == 0;
+	}
+
+	// What a power cut in replace_file() left. Once for each folder: only a
+	// new start of the program can find something.
+	void recover(const std::string& folder) {
+		if (!recovered.insert(folder).second) {
+			return;
+		}
+		DIR* d = opendir(folder.c_str());
+		if (!d) {
+			recovered.erase(folder);    // it can be made later
+			return;
+		}
+		std::vector<std::string> names;
+		while (const dirent* e = readdir(d)) {
+			if (ends_with(e->d_name, ".new")) {
+				names.push_back(folder + "/" + e->d_name);
+			}
+		}
+		closedir(d);
+		for (const auto& fresh : names) {
+			const std::string path = fresh.substr(0, fresh.size() - 4);
+			std::string       data;
+			const bool        whole = read_file(fresh, data) && data.size() >= NEW_END
+							   && memcmp(&data[data.size() - NEW_END], NEW_MAGIC, sizeof(NEW_MAGIC)) == 0
+							   && checksum(data.data(), data.size() - 4) == get_number(&data[data.size() - 4]);
+			if (whole) {
+				data.resize(data.size() - NEW_END);
+				if (!write_file(path, data)) {
+					continue;    // the next start tries again
+				}
+			}
+			u7_log("After a cut: %s %s", path.c_str(), whole ? "is the newer one" : "stays as it was");
+			remove_file(fresh);
+		}
+	}
+
+	bool write_failed = false;
+
+	// ---- the running game ----
+
+	using Bytes = std::shared_ptr<const std::string>;
+
+	struct Game_files {
+		std::string                  folder;    // .../gamedat, empty: none yet
+		std::string                  folder_low;    // the one that it is in, in lower case
+		std::map<std::string, Bytes> files;     // the names in lower case
+		bool                         changed = false;
+	} game;
+
+	constexpr char GAME_FILE[]  = "/game.u7r";
+	constexpr char GAME_MAGIC[] = "U7RUN01";    // 8 bytes with its 0
+
+	// magic, number of files, for each: length of the name, name, length, bytes;
+	// then the checksum of all that.
+	bool unpack(const std::string& all, std::map<std::string, Bytes>& to) {
+		constexpr size_t HEAD = sizeof(GAME_MAGIC) + 4;
+		if (all.size() < HEAD + 4 || memcmp(all.data(), GAME_MAGIC, sizeof(GAME_MAGIC)) != 0
+			|| checksum(all.data(), all.size() - 4) != get_number(&all[all.size() - 4])) {
+			return false;
+		}
+		const size_t end = all.size() - 4;
+		size_t       at  = HEAD;
+		for (uint32_t n = get_number(&all[sizeof(GAME_MAGIC)]); n; n--) {
+			if (at + 1 > end) {
+				return false;
+			}
+			const size_t len = static_cast<uint8_t>(all[at++]);
+			if (at + len + 4 > end) {
+				return false;
+			}
+			const std::string name = all.substr(at, len);
+			at += len;
+			const size_t size = get_number(&all[at]);
+			at += 4;
+			if (size > end - at) {
+				return false;
+			}
+			to[name] = std::make_shared<const std::string>(all, at, size);
+			at += size;
+		}
+		return at == end;
+	}
+
+	bool keep_game() {
+		if (!game.changed) {
+			return true;
+		}
+		std::string all(GAME_MAGIC, sizeof(GAME_MAGIC));
+		size_t      size = 16;
+		for (const auto& f : game.files) {
+			size += 5 + f.first.size() + f.second->size();
+		}
+		all.reserve(size);
+		add_number(all, game.files.size());
+		for (const auto& f : game.files) {
+			all.push_back(static_cast<char>(f.first.size()));
+			all += f.first;
+			add_number(all, f.second->size());
+			all += *f.second;
+		}
+		add_number(all, checksum(all.data(), all.size()));
+		const double from = u7_cost();
+		const bool   ok   = replace_file(game.folder + GAME_FILE, all);
+		u7_log("The running game: %u files, %u bytes %s, cost %.1f", static_cast<unsigned>(game.files.size()),
+			   static_cast<unsigned>(all.size()), ok ? "written" : "NOT written", u7_cost() - from);
+		game.changed = !ok;
+		return ok;
+	}
+
+	// If this is a file of the running game: its name there, and its game is
+	// in memory from here on. Else an empty string.
+	std::string game_name(const std::string& path, bool load = true) {
+		std::string low = path;
+		for (char& c : low) {
+			c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+		}
+		constexpr char PART[] = "/gamedat/";
+		const auto     at     = low.find(PART);
+		if (at == std::string::npos) {
+			return "";
+		}
+		const auto name = low.substr(at + sizeof(PART) - 1);
+		// On the PC files/utils.cc tries parts of a path in upper case too, but
+		// first as it is.
+		if (!name.empty() && load && game.folder_low != low.substr(0, at)) {
+			const std::string folder = path.substr(0, at) + "/gamedat";
+			// The other game, from Exult's own menu. What was not kept was not saved.
+			game.files.clear();
+			game.folder     = folder;
+			game.folder_low = low.substr(0, at);
+			game.changed = false;
+			recover(folder);
+			std::string all;
+			if (read_file(folder + GAME_FILE, all) && !unpack(all, game.files)) {
+				u7_log("%s%s is damaged: not used", folder.c_str(), GAME_FILE);
+				game.files.clear();
+			}
+			u7_log("The running game: %u files, %u bytes read", static_cast<unsigned>(game.files.size()),
+				   static_cast<unsigned>(all.size()));
+		}
+		return name;
+	}
+
+	class Memory_reader final : public std::streambuf {
+	public:
+		explicit Memory_reader(Bytes b) : bytes(std::move(b)) {
+			char* p = const_cast<char*>(bytes->data());    // a streambuf never writes in it
+			setg(p, p, p + bytes->size());
 		}
 
 	protected:
-		int_type overflow(int_type c) override {
-			if (!put()) {
-				return traits_type::eof();
-			}
-			if (!traits_type::eq_int_type(c, traits_type::eof())) {
-				*pptr() = traits_type::to_char_type(c);
-				pbump(1);
-			}
-			return traits_type::not_eof(c);
-		}
-
-		int sync() override {
-			return put() ? 0 : -1;
-		}
-
 		pos_type seekoff(off_type o, std::ios_base::seekdir dir, std::ios_base::openmode) override {
-			if (dir == std::ios_base::cur && o == 0) {
-				return pos_type(at + (pptr() - pbase()));
+			off to = o;
+			if (dir == std::ios_base::cur) {
+				to += gptr() - eback();
+			} else if (dir == std::ios_base::end) {
+				to += egptr() - eback();
 			}
-			if (!put()) {
+			if (to < 0 || to > egptr() - eback()) {
 				return pos_type(off_type(-1));
 			}
-			const int  whence = dir == std::ios_base::beg ? SEEK_SET : dir == std::ios_base::cur ? SEEK_CUR : SEEK_END;
-			const auto to     = lseek(fd, o, whence);
-			if (to >= 0) {
-				at = to;
-			}
-			return pos_type(off_type(to));
+			setg(eback(), eback() + to, egptr());
+			return pos_type(to);
 		}
 
 		pos_type seekpos(pos_type p, std::ios_base::openmode m) override {
@@ -422,26 +716,74 @@ namespace {
 		}
 
 	private:
-		bool put() {
-			const char* p = pbase();
-			while (p < pptr()) {
-				const auto n = write(fd, p, pptr() - p);
-				if (n <= 0) {
-					u7_log("A write failed: errno %d", errno);
-					setp(buf, buf + sizeof(buf));
-					return false;
-				}
-				p += n;
-				at += n;
-				stats.writes++;
+		Bytes bytes;
+	};
+
+	// Collects a file. When it is closed it goes to the running game or, in
+	// one go, to the card. Not when an exception closes it: then it is half
+	// a file, and the older one is worth more.
+	class Writer final : public std::streambuf {
+	public:
+		Writer(std::string p, std::string n) : path(std::move(p)), name(std::move(n)), exceptions(std::uncaught_exceptions()) {}
+
+		~Writer() override {
+			if (std::uncaught_exceptions() > exceptions) {
+				u7_log("Not finished, so not written: %s", path.c_str());
+				return;
 			}
-			setp(buf, buf + sizeof(buf));
-			return true;
+			if (!name.empty()) {
+				game.files[name] = std::make_shared<const std::string>(std::move(data));
+				game.changed     = true;
+			} else if (!replace_file(path, data)) {
+				write_failed = true;
+			}
 		}
 
-		int  fd;
-		off  at = 0;
-		char buf[4096];
+		void start_with(std::string s) {
+			data = std::move(s);
+			at   = data.size();
+		}
+
+	protected:
+		int_type overflow(int_type c) override {
+			if (!traits_type::eq_int_type(c, traits_type::eof())) {
+				const char ch = traits_type::to_char_type(c);
+				xsputn(&ch, 1);
+			}
+			return traits_type::not_eof(c);
+		}
+
+		std::streamsize xsputn(const char* from, std::streamsize n) override {
+			if (at + n > data.size()) {
+				data.resize(at + n);
+			}
+			memcpy(&data[at], from, n);
+			at += n;
+			return n;
+		}
+
+		pos_type seekoff(off_type o, std::ios_base::seekdir dir, std::ios_base::openmode) override {
+			off to = o;
+			if (dir == std::ios_base::cur) {
+				to += at;
+			} else if (dir == std::ios_base::end) {
+				to += data.size();
+			}
+			if (to < 0) {
+				return pos_type(off_type(-1));
+			}
+			at = to;
+			return pos_type(to);
+		}
+
+		pos_type seekpos(pos_type p, std::ios_base::openmode m) override {
+			return seekoff(off_type(p), std::ios_base::beg, m);
+		}
+
+	private:
+		std::string path, name, data;
+		size_t      at = 0;
+		int         exceptions;
 	};
 
 	// A stream that owns its buffer.
@@ -482,6 +824,15 @@ namespace {
 	std::unique_ptr<std::istream> open_in(const char* s, std::ios_base::openmode) {
 		const std::string path(s);
 		if (!never_changes(path)) {
+			const std::string name = game_name(path);
+			if (!name.empty()) {
+				const auto f = game.files.find(name);
+				if (f == game.files.end()) {
+					return failed<std::istream>();
+				}
+				return std::make_unique<Owner<std::istream, Memory_reader>>(std::make_unique<Memory_reader>(f->second));
+			}
+			recover(folder_of(path));
 			const int fd = open(s, O_RDONLY);
 			struct stat st;
 			if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
@@ -527,19 +878,32 @@ namespace {
 	}
 
 	std::unique_ptr<std::ostream> open_out(const char* s, std::ios_base::openmode mode) {
-		int flags = O_WRONLY | O_CREAT;
-		flags |= (mode & std::ios_base::app) ? O_APPEND : O_TRUNC;
 		if (never_changes(s)) {
 			// Exult writes here only as an editor. The cache does not know it.
 			u7_log("Not written: %s", s);
 			return failed<std::ostream>();
 		}
-		const int fd = open(s, flags, 0666);
-		if (fd < 0) {
-			u7_log("Could not write %s: errno %d", s, errno);
-			return failed<std::ostream>();
+		const std::string path(s);
+		const std::string name = game_name(path);
+		if (name.empty()) {
+			recover(folder_of(path));
+			struct stat st;
+			if (stat(folder_of(path).c_str(), &st) != 0) {
+				u7_log("Could not write %s: no folder", s);
+				return failed<std::ostream>();
+			}
 		}
-		return std::make_unique<Owner<std::ostream, Writer>>(std::make_unique<Writer>(fd));
+		auto writer = std::make_unique<Writer>(path, name);
+		if (mode & std::ios_base::app) {
+			std::string before;
+			if (name.empty()) {
+				read_file(path, before);
+			} else if (game.files.count(name)) {
+				before = *game.files[name];
+			}
+			writer->start_with(std::move(before));
+		}
+		return std::make_unique<Owner<std::ostream, Writer>>(std::move(writer));
 	}
 
 	// '*' and '?' as in glob(), upper and lower case are the same.
@@ -571,6 +935,13 @@ void u7_files_start() {
 
 bool u7_file_exists(const std::string& path) {
 	const bool fixed = never_changes(path);
+	if (!fixed) {
+		const std::string name = game_name(path);
+		if (!name.empty()) {
+			return game.files.count(name) != 0;
+		}
+		recover(folder_of(path));
+	}
 	if (fixed) {
 		const std::lock_guard<std::mutex> hold(lock);
 		for (const auto& f : files) {
@@ -600,6 +971,37 @@ bool u7_file_exists(const std::string& path) {
 	return there;
 }
 
+bool u7_file_remove(const std::string& path) {
+	const std::string name = game_name(path);
+	if (name.empty()) {
+		return false;
+	}
+	game.changed |= game.files.erase(name) != 0;
+	return true;
+}
+
+bool u7_file_in_game(const std::string& path) {
+	return !game_name(path, false).empty();
+}
+
+bool u7_game_keep() {
+	return keep_game();
+}
+
+bool u7_file_write_failed() {
+	const bool failed_before = write_failed;
+	write_failed             = false;
+	return failed_before;
+}
+
+void u7_files_recover(const char* folder) {
+	recover(folder);
+}
+
+void u7_files_cut(int steps) {
+	cut_at = steps;
+}
+
 U7_file_stats u7_files_stats() {
 	return stats;
 }
@@ -611,7 +1013,8 @@ int U7ListFiles(const std::string& mask, FileList& found, bool quiet) {
 	const auto        slash = path.rfind('/');
 	const std::string dir   = slash == std::string::npos ? "." : path.substr(0, slash);
 	const std::string name  = slash == std::string::npos ? path : path.substr(slash + 1);
-	DIR*              d     = opendir(dir.c_str());
+	recover(dir);
+	DIR* d = opendir(dir.c_str());
 	if (!d) {
 		return 0;    // as glob(): no matches
 	}

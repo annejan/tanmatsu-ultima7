@@ -13,6 +13,26 @@ void u7_files_start();
 /// into U7exists().
 bool u7_file_exists(const std::string& path);
 
+/// Remove a file of the running game. False if it is another file.
+bool u7_file_remove(const std::string& path);
+
+/// Is this path inside a folder gamedat? These folders and files are in memory.
+bool u7_file_in_game(const std::string& path);
+
+/// The running game goes to the card, as one file. Call it when the engine
+/// has written all of it. False if the card did not take it.
+bool u7_game_keep();
+
+/// Did a file not get on the card since the last call?
+bool u7_file_write_failed();
+
+/// Repair what a power cut left in this folder.
+void u7_files_recover(const char* folder);
+
+/// Test only: the program ends in the middle of the so-manieth step on the
+/// card from here. -1: the card takes no more files. 0: all is well again.
+void u7_files_cut(int steps);
+
 struct U7_file_stats {
 	unsigned opens;         // files opened on the card, for reading
 	unsigned failed;        // tries to open a file that is not there

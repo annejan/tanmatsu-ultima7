@@ -1,0 +1,282 @@
+--- a/exult.cc
++++ b/exult.cc
+@@ -455,10 +455,8 @@
+ 		}
+ 		cerr << "============================" << endl;
+ 
+-		// Verify Game Files before we exit just incase the unhandled exception
+-		// was caused by a bad file
+-		verify_files(nullptr);
+-
++		// Tanmatsu: no verify_files() here. It reads all data files, which
++		// takes a minute from the card, before the save below.
+ 		// make an emergency save
+ 		if (gwin && gwin->get_main_actor()) {
+ 			gwin->MakeEmergencySave();
+--- a/files/utils.cc
++++ b/files/utils.cc
+@@ -404,6 +404,10 @@
+ void U7remove(const char* fname    // May be converted to upper-case.
+ ) {
+ 	string name = get_system_path(fname);
++	// Tanmatsu: the running game is in memory (port/u7_files.cc).
++	if (u7_file_remove(name)) {
++		return;
++	}
+ 
+ #if defined(_WIN32) && defined(UNICODE)
+ 	const char* n     = name.c_str();
+@@ -512,6 +516,10 @@
+ 	if (pos != string::npos) {
+ 		name.resize(pos + 1);
+ 	}
++	// Tanmatsu: the folders in <GAMEDAT> are names in memory.
++	if (u7_file_in_game(name)) {
++		return 0;
++	}
+ #if defined(_WIN32) && defined(UNICODE)
+ 	const char* n     = name.c_str();
+ 	int         nLen  = std::strlen(n) + 1;
+--- a/gamedat.cc
++++ b/gamedat.cc
+@@ -37,6 +37,7 @@
+ #include "listfiles.h"
+ #include "party.h"
+ #include "span.h"
++#include "u7_files.h"
+ #include "utils.h"
+ #include "version.h"
+ 
+@@ -323,12 +324,9 @@
+ 		const char* fname,      // File to create.
+ 		const char* savename    // User's savegame name.
+ ) {
+-	// First check for compressed save game
+-#ifdef HAVE_ZIP_SUPPORT
+-	if (save_compression > 0 && save_gamedat_zip(fname, savename)) {
+-		return;
+-	}
+-#endif
++	// Tanmatsu: always the form that is not compressed. It is written in one
++	// go (port/u7_files.cc), and compressing cost more than the bytes that it
++	// saves. A compressed game can still be loaded.
+ 
+ 	// setup correct file list
+ 	tcb::span<const char* const> savefiles;
+@@ -349,6 +347,8 @@
+ 		}
+ 	}
+ 	// Use samename for title.
++	u7_file_write_failed();    // Tanmatsu: forget an earlier one
++	{    // Tanmatsu: closed, and so on the card, before the check below
+ 	OFileDataSource out(fname);
+ 	Flex_writer     flex(out, savename, count);
+ 	
+@@ -396,6 +396,10 @@
+ 			SavefileFromDataSource(flex, inds, dname);
+ 		}
+ 	}
++	}
++	if (u7_file_write_failed()) {
++		throw file_write_exception(fname);
++	}
+ }
+ 
+ /*
+@@ -1254,33 +1258,9 @@
+ 		std::cerr << " unable to find free save number for emergency save"
+ 				  << std::endl;
+ 	} else {
+-		// Get the gamedat path and the crashtemp path
+-		auto gamedatpath   = get_system_path("<GAMEDAT>");
+-		auto crashtemppath = get_system_path("<GAMEDAT>.crashtemp");
+-
+-		// change <GAMEDAT> to point to crashtemp
+-		add_system_path("<GAMEDAT>", crashtemppath);
+-
+-		// Remove old crashtemp if it exists
+-		std::filesystem::remove_all(crashtemppath);
+-
+-		// create dorectory for crashtemp
+-		std::filesystem::create_directory(crashtemppath);
+-
+-		// Copy the files from gamedat to crashtemp by iterating the directory
+-		// manually so we can continue on failure
+-		// std::filesystem::copy_all crashes on the exultserver file
+-		for (const auto& entry :
+-			 std::filesystem::directory_iterator(gamedatpath)) {
+-			auto newpath
+-					= crashtemppath + "/" + entry.path().filename().string();
+-
+-			// Copy files ignoring errors
+-			std::error_code ec;
+-			std::filesystem::copy_file(entry.path(), newpath, ec);
+-		}
+-
+-		// Write out current gamestate to gamedat
++		// Tanmatsu: <GAMEDAT> is in memory, and write(true) does not put it on
++		// the card: the player's last game stays as it is. Upstream copies the
++		// folder first, with std::filesystem's iterators, which crash here.
+ 		std::cerr << " attempting to save current gamestate to gamedat"
+ 				  << std::endl;
+ 		write(true);
+@@ -1289,12 +1269,6 @@
+ 		std::cerr << " attempting to save gamedat as \"" << savename << "\""
+ 				  << std::endl;
+ 		save_gamedat(freesaveindex, savename);
+-
+-		// Remove crashtemp
+-		std::filesystem::remove_all(crashtemppath);
+-
+-		// Put <GAMEDAT> back to how it was
+-		add_system_path("<GAMEDAT>", gamedatpath);
+ 	}
+ #endif
+ }
+--- a/gamewin.cc
++++ b/gamewin.cc
+@@ -58,6 +58,7 @@
+ #include "files/U7file.h"
+ #include "flic/playfli.h"
+ #include "fnames.h"
++#include "font.h"
+ #include "game.h"
+ #include "gameclk.h"
+ #include "gamemap.h"
+@@ -78,6 +79,7 @@
+ #include "ucmachine.h"
+ #include "ucsched.h" /* Only used to flush objects. */
+ #include "usefuns.h"
++#include "u7_files.h"
+ #include "utils.h"
+ #include "version.h"
+ #include "virstone.h"
+@@ -1397,6 +1399,11 @@
+ 	Notebook_gump::write();    // Write out journal.
+ 	write_gwin();              // Write our data.
+ 	write_saveinfo(!nopaint);
++	// Tanmatsu: <GAMEDAT> is in memory; now it is complete and goes to the
++	// card. Not for the emergency save, which leaves the player's last one.
++	if (!nopaint && !u7_game_keep()) {
++		throw file_write_exception(GWINDAT);
++	}
+ }
+ 
+ /*
+@@ -2950,13 +2957,15 @@
+ 	pal->fade(6, 1, -1);    // Fade back in.
+ }
+ 
+-void Game_window::plasma(int w, int h, int x, int y, int startc, int endc) {
++// Tanmatsu: `part`: draw one of so many spots.
++void Game_window::plasma(
++		int w, int h, int x, int y, int startc, int endc, int part) {
+ 	win->BeginPaintIntoGuardBand(&x, &y, &w, &h);
+ 	Image_buffer8* ibuf = get_win()->get_ib8();
+ 
+ 	ibuf->fill8(startc, w, h, x, y);
+ 
+-	for (int i = 0; i < w * h; i++) {
++	for (int i = 0; i < w * h / part; i++) {
+ 		const Uint8 pc = startc + rand() % (endc - startc + 1);
+ 		const int   px = x + rand() % w;
+ 		const int   py = y + rand() % h;
+@@ -3138,7 +3147,8 @@
+ 	// Put up the plasma to the screen
+ 	plasma(win->get_full_width(), win->get_full_height(), win->get_start_x(),
+ 		   win->get_start_y(), plasma_start_color,
+-		   plasma_start_color + plasma_cycle_range - 1);
++		   plasma_start_color + plasma_cycle_range - 1,
++		   8);    // Tanmatsu: all of them are half the time of a load
+ 
+ 	// Load the palette
+ 	if (Game::get_game_type() == BLACK_GATE) {
+@@ -3147,6 +3157,32 @@
+ 		pal->load(MAINSHP_FLX, PATCH_MAINSHP, 1);
+ 	}
+ 
++	// Tanmatsu: a load takes seconds, so it says what it is, in the lightest
++	// and the darkest colour that do not move.
++	if (auto font = fontManager.get_font("MENU_FONT")) {
++		int light = 0;
++		int dark  = 0;
++		const auto sum = [this](int i) {
++			return pal->get_red(i) + pal->get_green(i) + pal->get_blue(i);
++		};
++		for (int i = 1; i < 255; i++) {
++			if (i < plasma_start_color
++				|| i >= plasma_start_color + plasma_cycle_range) {
++				light = sum(i) > sum(light) ? i : light;
++				dark  = sum(i) < sum(dark) ? i : dark;
++			}
++		}
++		unsigned char colors[256];
++		std::memset(colors, light, sizeof(colors));
++		const char* text = "Loading...";
++		const int   w    = font->get_text_width(text);
++		const int   h    = font->get_text_height();
++		const int   x    = (get_width() - w) / 2;
++		const int   y    = (get_height() - h) / 2;
++		win->get_ib8()->fill8(dark, w + 16, h + 8, x - 8, y - 4);
++		font->paint_text(win->get_ib8(), text, x, y, colors);
++	}
++
+ 	pal->apply();
+ 	load_palette_timer = SDL_GetTicks();
+ }
+--- a/gamewin.h
++++ b/gamewin.h
+@@ -697,7 +697,7 @@
+ 	// Get screen loc. of object.
+ 	void get_shape_location(const Game_object* obj, int& x, int& y);
+ 	void get_shape_location(const Tile_coord& t, int& x, int& y);
+-	void plasma(int w, int h, int x, int y, int startc, int endc);
++	void plasma(int w, int h, int x, int y, int startc, int endc, int part = 1);
+ 	/*
+ 	 *  Save/restore/startup:
+ 	 */
+--- a/gumps/Newfile_gump.cc
++++ b/gumps/Newfile_gump.cc
+@@ -29,6 +29,8 @@
+ #include "Text_button.h"
+ #include "Yesno_gump.h"
+ #include "actors.h"
++#include "effects.h"
++#include "exceptions.h"
+ #include "exult.h"
+ #include "exult_flx.h"
+ #include "game.h"
+@@ -233,18 +235,23 @@
+ 		}
+ 	}
+ 
+-	// Write to gamedat
+-	gwin->write();
+-
+-	// Now write to savegame file
+-	if (selected >= 0) {
+-		gwin->save_gamedat(games[selected].num, newname);
+-	} else if (selected == -2) {
+-		gwin->save_gamedat(first_free, newname);
++	// Tanmatsu: a full card must not end the game.
++	try {
++		// Write to gamedat
++		gwin->write();
++
++		// Now write to savegame file
++		if (selected >= 0) {
++			gwin->save_gamedat(games[selected].num, newname);
++		} else if (selected == -2) {
++			gwin->save_gamedat(first_free, newname);
++		}
++		cout << "Saved game #" << selected << " successfully." << endl;
++	} catch (const exult_exception& e) {
++		std::cerr << "Not saved: " << e.what() << endl;
++		gwin->get_effects()->center_text("Saving game failed!");
+ 	}
+ 
+-	cout << "Saved game #" << selected << " successfully." << endl;
+-
+ 	// Reset everything
+ 	selected = -3;
+ 

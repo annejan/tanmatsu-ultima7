@@ -1,0 +1,19 @@
+# args: --bg --nomenu
+# Saves over an older one, loads it, and has two saved games.
+game
+save 1
+tp 950 2200 0
+wait 500
+save 1
+save 2
+mark saves
+tp 1000 1260 0
+wait 500
+load 1
+here 950 2200
+walk 50 0 3000
+save 2
+load 1
+load 2
+mark loads
+leave

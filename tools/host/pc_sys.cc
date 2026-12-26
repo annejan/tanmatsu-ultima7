@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 
 extern int u7_engine_main(int argc, char* argv[]);
 static void prof_write();
@@ -120,6 +121,26 @@ void u7_picture_show(const uint8_t* bits, int pitch, const uint8_t* rgb, bool ne
 		}
 	}
 	sum = s;
+	// U7_FILM=<folder>: each picture that is shown, at most one in U7_FILM_MS (250) ms.
+	static const char* film = getenv("U7_FILM");
+	static timespec    then;
+	static const int   film_ms = getenv("U7_FILM_MS") ? atoi(getenv("U7_FILM_MS")) : 250;
+	timespec           now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	if (film && (now.tv_sec - then.tv_sec) * 1000 + (now.tv_nsec - then.tv_nsec) / 1000000 >= film_ms) {
+		then = now;
+		char name[300];
+		snprintf(name, sizeof(name), "%s/f%05llu.ppm", film, pictures);
+		if (FILE* f = fopen(name, "wb")) {
+			fprintf(f, "P6 %d %d 255\n", w, h);
+			for (int i = 0; i < h; i++) {
+				for (int k = 0; k < w; k++) {
+					fwrite(rgb + 3 * bits[(y + i) * pitch + x + k], 1, 3, f);
+				}
+			}
+			fclose(f);
+		}
+	}
 	pictures++;
 	pixels += static_cast<unsigned long long>(w) * h;
 	palettes += new_palette;

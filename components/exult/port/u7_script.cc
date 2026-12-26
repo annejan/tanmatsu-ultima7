@@ -15,6 +15,7 @@
 //   choose TEXT             choose this answer in a conversation
 //   answers                 list the answers on the screen
 //   expect WHAT             "talk" or "notalk": is a conversation going on?
+//   here X Y [X Y]          is the Avatar within 8 tiles of the one place or the other?
 //   walk DX DY MS [SPEED]   walk that way
 //   glide DX DY MS [TILES]  move so many tiles a second, through anything
 //   tp X Y Z                put the party somewhere else
@@ -23,6 +24,8 @@
 //   music N, speech N       play a track or a voice of the game
 //   full N                  draw the whole picture N times, and measure it
 //   save N, load N          a saved game, measured
+//   crash                   an error in the engine, which makes an emergency save
+//   cut N                   the power goes in the middle of the Nth step on the card; -1: the card is full
 //   shot NAME               write the picture as NAME.ppm
 //   mark NAME               write what the time since the last mark cost
 //   leave                   end the program
@@ -34,6 +37,7 @@
 #	include "Audio.h"
 #	include "actors.h"
 #	include "conversation.h"
+#	include "exceptions.h"
 #	include "gameclk.h"
 #	include "chunks.h"
 #	include "chunkter.h"
@@ -316,6 +320,13 @@ namespace {
 			const bool now  = conversation() && conversation()->get_num_faces_on_screen() > 0;
 			const bool want = !strcmp(s, "talk");
 			u7_log("SCRIPT %d: %s, expected %s", line_number, now == want ? "OK" : "FAILED", s);
+		} else if (cmd == "here") {
+			c = d = -100;
+			sscanf(r, "%d %d %d %d", &a, &b, &c, &d);
+			const auto t     = gwin->get_main_actor()->get_tile();
+			const bool one   = abs(t.tx - a) <= 8 && abs(t.ty - b) <= 8;
+			const bool other = abs(t.tx - c) <= 8 && abs(t.ty - d) <= 8;
+			u7_log("SCRIPT %d: %s, at %d,%d", line_number, one ? "OK, the first place" : other ? "OK, the second place" : "FAILED", t.tx, t.ty);
 		} else if (cmd == "walk") {
 			d = 125;
 			sscanf(r, "%d %d %d %d", &walk_x, &walk_y, &a, &d);
@@ -370,6 +381,11 @@ namespace {
 				gwin->paint();
 			}
 			u7_log("%s: %u ms, cost %.1f", k, static_cast<unsigned>(SDL_GetTicks() - t), u7_cost() - v);
+		} else if (cmd == "crash") {
+			throw exult_exception("a test of the emergency save");
+		} else if (cmd == "cut") {
+			sscanf(r, "%d", &a);
+			u7_files_cut(a);
 		} else if (cmd == "shot" || cmd == "mark") {
 			sscanf(r, "%159s", s);
 			cmd == "shot" ? shot(s) : report(s);

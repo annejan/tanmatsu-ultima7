@@ -45,6 +45,7 @@ extern "C" {
 #include "tpk_display.h"
 #include "tpk_profiler.h"
 #include "tpk_sdlog.h"
+#include "u7_files.h"
 #include "u7_first_config.h"
 #include "u7_script.h"
 #include "u7_sys.h"
@@ -261,6 +262,7 @@ extern "C" void u7_tanmatsu_start( u7_fatal_fn fatal )
     heap_caps_malloc_extmem_enable( 0 );
 
     setenv( "HOME", U7_GAME_DIR, 1 );
+    u7_files_recover( U7_GAME_DIR ); // exult.cfg after a power cut
     writeFirstSettings();
 
     usb_mouse_start();
