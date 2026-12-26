@@ -101,7 +101,7 @@ in both).
 Core 1 does not read the map. The engine's objects, its shape cache and its file streams have no locks, and the
 main loop can give the time.
 
-App: debug 2,372,736 bytes, release 2,193,152 bytes, limit 3,276,800.
+App: debug 2,382,928 bytes, release 2,199,408, without `1-memory` 2,383,152; limit 3,276,800.
 
 ## Tested on the PC, by script, screenshots looked at
 Both games: start, walk, a conversation with chosen answers to its end, save, load. The Black Gate also: title, menu, a
