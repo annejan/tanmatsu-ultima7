@@ -1,0 +1,9 @@
+/upstream*/
+/data/
+/host/
+*.exe
+*.bin
+*.flx
+*.FLX
+*.vga
+*.VGA
