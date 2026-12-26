@@ -4,11 +4,9 @@
 Gate and Ultima VII Part Two: Serpent Isle, on the
 [Tanmatsu](https://tanmatsu.cloud) badge (ESP32-P4, 800x480, no GPU).
 
-**Status:** in development. The Black Gate runs on the badge in a scripted
-test; nobody has played it there yet, and Serpent Isle has run on the PC only.
-In the last badge run a new game took about half a minute to start, a save 15
-seconds and a load half a minute. All three were made shorter since then; the
-badge has not measured them again. `NOTES.md` has what was built, measured and
+**Status:** in development. Both games run on the badge in scripted tests;
+nobody has played them there yet. A start takes 15 to 25 seconds, a save one
+or two and a load two or three. `NOTES.md` has what was built, measured and
 tested.
 
 You need your own copy of the game. The app and this repository contain no

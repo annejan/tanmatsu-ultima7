@@ -1,8 +1,7 @@
 # NOTES: Ultima VII on the Tanmatsu
 
-State on 2026-12-26, evening: The Black Gate ran on the badge by script (start, walks in Trinsic and Britain, a save and
-a load, music). The four faults of those runs are mended since then, on the PC only: "After the first badge runs". Nobody
-has played it with the keys yet, and Serpent Isle has not been on the badge.
+State on 2026-12-27: both games run on the badge by script, in the debug build and (The Black Gate) the release build.
+Nobody has played either with the keys yet. "Second badge slot" has the numbers.
 
 ## The human's answers
 - Go (2026-12-26).
@@ -135,11 +134,11 @@ menu. The whole intro film ran to its end once; nobody looked at it.
 Not tested: a fight, spells, a dungeon, a full party, the end films, Serpent Isle's towns, 320x200 in this build, the
 keys and the mouse of the badge, how the sound sounds to a person, and Serpent Isle on the badge.
 
-## After the first badge runs (PC only, not on the badge yet)
+## After the first badge runs (PC; the badge numbers are in "Second badge slot")
 
 ### The running game and the saves (`port/u7_files.cc`, `6-keep`, `7-file-size`)
-- The running game (`gamedat`, 200 files) is in memory, and on the card one file, `gamedat/game.u7r`, written at the
-  start of a new game, at a save and at a load. A saved game is one file too, always the plain form; the zip form can
+- The running game (`gamedat`, 200 files) is in memory, and on the card one file, `gamedat/game.u7r`, written at a
+  save and at a load, not at the start of a new game. A saved game is one file too, always the plain form; the zip form can
   still be loaded.
 - **Not a rename.** FatFs's `f_rename()` writes the new name, removes the old one and only then syncs, so a cut in
   between can leave two names for one chain of clusters; to remove one frees the other's. Instead: write `NAME.new` with a
@@ -165,7 +164,7 @@ keys and the mouse of the badge, how the sound sounds to a person, and Serpent I
   each on the badge. The turns that took 377, 268 and 456 ms there have 4, 4 and 12 exceptions on the PC, all from
   `U7exists()`; `5-badge` came after those runs and takes them away. `port/u7_unwind.c` makes a sorted index once, for all
   others. Checked with the badge program's own `.eh_frame` (7,880 functions, 5,195 of 5,195 with C++ data right) and by
-  `tools/host/test_unwind.cc`. That this was the cause is worked out from counts; the badge has not confirmed it.
+  `tools/host/test_unwind.cc`. The badge confirmed the cost: "Second badge slot".
 - **SHAPES.VGA** (7.3 and 8.8 MB) is read into memory by a thread on core 1 during the start. A step of reading ahead did
   up to 16 scattered card reads for it; now 4 at most in the walks, and most do none. On the PC the copy
   is ready at once; on the badge it shares the card with the start, and may make that longer. When less than 8 MB
@@ -198,10 +197,42 @@ after a load are the same with and without `1-memory` (25 of 25). `si-new` (typi
 | 16 places, The Black Gate | 25.6 MB | 31.4 MB |
 | 12 places, Serpent Isle | 25.3 MB | 30.8 MB |
 
+## Second badge slot (2026-12-27, commit 8b328d7)
+Seven runs, no crash that was not asked for. Sources: `host/slot2/*/log.txt` (not in git).
+
+| | First slot, debug | Now, debug | Now, release with the script |
+|---|---|---|---|
+| Start with a new game, films skipped | 32 s | 22.1 s | 21.2 s |
+| Start with the last game | 40 s | 25.0 and 15.3 s | 25.3 s |
+| Save | 15 s | 1.2 to 2.0 s | 1.3 s |
+| Load | 31 s | 1.6 to 3.5 s | 1.3 to 1.6 s |
+| Longest turn while walking, Trinsic, Britain | 377, 268 ms | 94, 56 ms | 94, 55 ms |
+| One bit of reading ahead, dearest | 131 ms | 102 ms | 104 ms |
+| A jump to Britain | 3.1 s | 3.3 s, 1.6 s of it a wait in the picture | 3.1 s |
+| One exception, without and with the index | | 31.3 and 0.4 ms | 30.7 and 0.4 ms |
+| Least free PSRAM | 17.7 MB | 8.0 MB, with SHAPES.VGA in memory | not recorded; heap at most 25.5 MB |
+
+- **The cost of exceptions is confirmed**: 31 ms each, 0.4 ms with the index, which takes 16 ms to make. The turn at
+  1055,2224 fell from 377 to 94 ms; that this is all due to exceptions is not separately shown.
+- Reading ahead still has steps of 100 ms, though `SHAPES.VGA` is in memory. 28 card reads were left in the Trinsic walk.
+- SHAPES.VGA takes 3.1 to 3.7 s to read on core 1. The memory limit that gives it back was not reached.
+- The sums of the 16 places, twice, and after a load are those of the PC (33 of 33), in the release build.
+- **Emergency save**: an error in the engine at 1000,1260 left saved game 0; the next start had the running game at
+  950,2200, saved game 0 loaded at 1000,1260 and saved game 1 at 950,2200. The error screen says only "The game
+  stopped with an error." and waits for a key: it should say that the game was saved, and where.
+- **Serpent Isle**, first run: start 15.2 s, the opening conversation to its end, a town, a walk of 60 tiles and a run. Longest turn while walking 60 ms,
+  306 ms in the opening scene. A full picture 7.5 ms. At least 12.0 MB PSRAM free.
+- Sound: 33 to 117 ms of core 1 a second, dearest block 6.8 of 11.6 ms.
+- A first run with the player's settings had the intro film in it (it ended by itself, start-up 169 s) and the
+  opening scene, in which the hero does not walk: the tests need `skip_splash`, `skip_intro` and `disable_fades` in `exult.cfg`.
+- The plain release build was started once with the player's settings: music at -36 to -43 dBFS against -60 of the quiet
+  room. Its picture was not seen: the camera was in the dark.
+
 ## Next
-1. A badge slot: the debug build, and `make build RELEASE=1 SCRIPT=1`, which writes the script's numbers to `ultima7-log.txt`.
-2. The owner's play test: keys, mouse, typing a name, talk, volume.
-3. The owner's decision about the three data files.
+1. The owner's play test: keys, mouse, typing a name, talk, volume. The film can be skipped with Esc.
+2. The error screen: say where the game was saved.
+3. Reading ahead: the last 28 reads of a walk (`U7CHUNKS`, `u7ireg`).
+4. The owner's decision about the three data files.
 
 ## Lessons for the skill
 - Exult 1.12.1 (Ultima VII, both parts) is a go on paper: 32-bit heap 6.3 MB at the start, 14.7 MB peak in Britain, 1.71 MB of RV32 code without scalers, a 400x240 redraw 0.9 M host instructions. Source: SCOUT.md. Badge: no. Belongs: choosing.md, "Worked examples".
@@ -229,7 +260,7 @@ after a load are the same with and without `1-memory` (25 of 25). `si-new` (typi
 - "Is there a file" answered by an exception costs about 45 ms each on the badge: `linear_search_fdes` in the profile. Source: patches/5-badge.patch, 52 to 32 s of start. Badge: yes. Belongs: 6-slow.md.
 - `CMAKE_CONFIGURE_DEPENDS` on the patches of a folder does not see a new patch: name the folder too, and look for the change in the built tree before a badge run. It cost two runs. Source: components/exult/CMakeLists.txt. Badge: yes. Belongs: patching.md.
 - Cost on the PC says nothing about many small files on FAT: a save of 258 million instructions took 15 s, not 1 to 3. Count opened and written files, at 20 to 60 ms each. Source: host/badge run 5. Badge: yes. Belongs: choosing.md.
-- C++ exceptions cost 30 to 45 ms each with this toolchain, wherever they are caught: libgcc reads the whole `.eh_frame` for each frame of the stack. A sorted index made once, put in with `-Wl,--wrap=_Unwind_Find_FDE`, does without an engine change. Source: components/exult/port/u7_unwind.c, tools/host/test_unwind.cc. Badge: no (the cost: yes). Belongs: 6-slow.md, and a part for the port kit.
+- C++ exceptions cost 30 to 45 ms each with this toolchain, wherever they are caught: libgcc reads the whole `.eh_frame` for each frame of the stack. A sorted index made once, put in with `-Wl,--wrap=_Unwind_Find_FDE`, does without an engine change: 31 to 0.4 ms. Source: components/exult/port/u7_unwind.c, tools/host/test_unwind.cc. Badge: yes. Belongs: 6-slow.md, and a part for the port kit.
 - FatFs's rename is not one step: a power cut in it can leave two names for one cluster chain. Write a new file with a checksum, sync, write the real one, remove the new one; repair at the next start. Source: components/exult/port/u7_files.cc, ff.c. Badge: no. Belongs: storage-memory.md, saves.
 - A test for power cuts is cheap on the PC: count the writes and removals, stop the program at step N, start it again, for each N. Source: tools/host/cut_test.py. Badge: no. Belongs: diagnostics.md, tests on the host.
 - An engine that keeps its running game as hundreds of small files wants them in memory and as one file on the card. Source: components/exult/port/u7_files.cc. Badge: no (the slow save: yes). Belongs: storage-memory.md.
@@ -237,3 +268,7 @@ after a load are the same with and without `1-memory` (25 of 25). `si-new` (typi
 - A PC instruction count takes waiting in a loop for work. Log the time next to it. Source: port/u7_script.cc. Badge: no. Belongs: choosing.md, the rate.
 - A test that walks must check that the hero moved. Two of ours passed while the opening scene held the player still. Source: `moved` in port/u7_script.cc. Badge: no. Belongs: diagnostics.md.
 - `timeout` on a test runner ends the runner, not the game it started; one ran on for an hour. An SDL program can take SIGTERM as a quit request that a hung loop never reads. Badge: no. Belongs: diagnostics.md.
+- An error screen that waits for a key stops an unattended test. Give the scripted build a time limit there, or have `badge_recover` and the matching ELF ready. Source: host/slot2/crash1. Badge: yes. Belongs: 3-verify.md.
+- Measure with the test's settings, and put the player's back after: the player's settings played a film of 2.5 minutes and an opening scene that holds the hero. Source: host/slot2/film-log.txt. Badge: yes. Belongs: 3-verify.md.
+- 200 small files of a game in one container: save 15 to 1.3 s, load 31 to 1.6 s on the badge. Source: port/u7_files.cc. Badge: yes. Belongs: storage-memory.md.
+- badgelink deletes a file in about half a second: 151 took 79 s. Source: second slot. Badge: yes. Belongs: badgelink.
