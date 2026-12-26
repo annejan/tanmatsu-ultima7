@@ -44,7 +44,8 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         list(APPEND engine_srcs ${tree}/${name})
     endforeach()
     file(GLOB patches ${CMAKE_CURRENT_LIST_DIR}/patches/*.patch)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PREPARE} ${patches})
+    # The folder too: a new patch was not noticed otherwise.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PREPARE} ${patches} ${CMAKE_CURRENT_LIST_DIR}/patches)
 endif()
 
 set(engine_incs ${CMAKE_CURRENT_LIST_DIR}/port/engine_config ${CMAKE_CURRENT_LIST_DIR}/port/shim
@@ -127,6 +128,11 @@ set_property(SOURCE ${tree}/exult.cc APPEND PROPERTY COMPILE_DEFINITIONS main=u7
 
 # exit() goes back to the launcher (port/u7_tanmatsu.cpp).
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=exit")
+
+# The toolchain's libstdc++ was configured without this, so each shared_ptr had
+# a FreeRTOS mutex: one allocation in internal memory for each object on the
+# map, and a crash when that was full. The chip has the atomic instructions.
+target_compile_options(${COMPONENT_LIB} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-D_GLIBCXX_HAVE_ATOMIC_LOCK_POLICY=1>)
 
 if(U7_RELEASE)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE U7_RELEASE=1)

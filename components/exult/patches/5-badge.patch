@@ -1,0 +1,72 @@
+--- a/actorio.cc
++++ b/actorio.cc
+@@ -118,7 +118,7 @@
+ 		usecode = -1;    // Let's try this.
+ 	}
+ 	// Guessing:  !!  (Want to get signed.)
+-	const int health_val = static_cast<int>(static_cast<char>(nfile->read1()));
++	const int health_val = static_cast<int>(static_cast<signed char>(nfile->read1()));
+ 	set_property(static_cast<int>(Actor::health), health_val);
+ 	nfile->skip(3);                       // Skip 3 bytes.
+ 	const int iflag2 = nfile->read2();    // The 'used-in-game' flag.
+@@ -449,7 +449,7 @@
+ 	nfile->skip(14);
+ 
+ 	// Get (signed) food level.
+-	int food_read = static_cast<int>(static_cast<char>(nfile->read1()));
++	int food_read = static_cast<int>(static_cast<signed char>(nfile->read1()));
+ 	if (fix_first) {
+ 		food_read = 18;
+ 	}
+--- a/files/utils.cc
++++ b/files/utils.cc
+@@ -25,6 +25,8 @@
+ 
+ #include "utils.h"
+ 
++#include "u7_files.h"
++
+ #include "exceptions.h"
+ #include "fnames.h"
+ #include "ignore_unused_variable_warning.h"
+@@ -469,6 +471,15 @@
+ 
+ bool U7exists(const char* fname    // May be converted to upper-case.
+ ) {
++	// Tanmatsu: the port looks it up. A name that is not there costs no C++
++	// exception then: about 30 ms each on the badge, some 450 in a start.
++	if (U7_ONE_CASE) {
++		try {
++			return u7_file_exists(get_system_path(fname));
++		} catch (std::exception&) {
++			return false;
++		}
++	}
+ 	try {
+ 		// First check if we can open it as a file.
+ 		if (U7open_in(fname)) {
+--- a/game.cc
++++ b/game.cc
+@@ -410,7 +410,7 @@
+ 	const int menuy = topy + 120;
+ 	// Brand-new game in development?
+ 	if (skip || (is_editing() && !U7exists(MAINSHP_FLX))) {
+-		const bool first = !U7exists(IDENTITY);
++		const bool first = !U7exists(IDENTITY) || !U7exists(GWINDAT);    // Tanmatsu: see init_gamedat()
+ 		if (first) {
+ 			set_avname("Newbie");
+ 		}
+--- a/gamewin.cc
++++ b/gamewin.cc
+@@ -1336,7 +1336,10 @@
+ 	}
+ 	//++++Maybe just test for IDENTITY+++:
+ 	else if (
+-			(U7exists(U7NBUF_DAT) || !U7exists(NPC_DAT))
++			// Tanmatsu: without gamewin.dat these are the files of a new game
++			// that never came to its first save; reading them as saved ones
++			// crashed after a start that was cut off.
++			(U7exists(U7NBUF_DAT) || !U7exists(NPC_DAT) || !U7exists(GWINDAT))
+ 			&& !Game::is_editing()) {
+ 		return false;
+ 	} else {

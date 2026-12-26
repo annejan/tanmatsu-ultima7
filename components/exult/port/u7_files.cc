@@ -569,6 +569,37 @@ void u7_files_start() {
 	U7set_ostream_factory(open_out);
 }
 
+bool u7_file_exists(const std::string& path) {
+	const bool fixed = never_changes(path);
+	if (fixed) {
+		const std::lock_guard<std::mutex> hold(lock);
+		for (const auto& f : files) {
+			if (f->path == path) {
+				return true;
+			}
+		}
+		if (missing.count(path)) {
+			stats.known++;
+			return false;
+		}
+	}
+	// A folder's name can end in "/", which FAT's stat() does not take.
+	std::string name = path;
+	while (name.size() > 1 && name.back() == '/') {
+		name.pop_back();
+	}
+	struct stat st;
+	const bool  there = stat(name.c_str(), &st) == 0;
+	if (!there) {
+		stats.failed++;
+		if (fixed) {
+			const std::lock_guard<std::mutex> hold(lock);
+			missing.insert(path);
+		}
+	}
+	return there;
+}
+
 U7_file_stats u7_files_stats() {
 	return stats;
 }

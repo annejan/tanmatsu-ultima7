@@ -7,6 +7,12 @@
 /// the start of main(), in the place of upstream's own two factories.
 void u7_files_start();
 
+#include <string>
+
+/// Is there a file or a folder with this path (no <STATIC> in it)? Patched
+/// into U7exists().
+bool u7_file_exists(const std::string& path);
+
 struct U7_file_stats {
 	unsigned opens;         // files opened on the card, for reading
 	unsigned failed;        // tries to open a file that is not there

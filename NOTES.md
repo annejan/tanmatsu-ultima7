@@ -1,9 +1,7 @@
 # NOTES: Ultima VII on the Tanmatsu
 
-State on 2026-12-26: scouted (`SCOUT.md`: go with small cuts), then the port started. The debug and
-release builds link. Music, speech and reading the map ahead work on the PC, and all 13 PC tests pass. Nothing has run on
-a badge yet. The owner's card has the data in
-`/sd/ultima7`; the staged copy is in `~/scout-data/sdcard/ultima7/`.
+State on 2026-12-26: The Black Gate runs on the badge by script (start, walks in Trinsic and Britain, a save and a load,
+music). Nobody has played it with the keys yet. All 13 PC tests pass, now built with `-funsigned-char` as on the badge.
 
 ## The human's answers
 - Go (2026-12-26).
@@ -52,19 +50,44 @@ Files at the start: 31 MB read in 2,240 reads (Black Gate), 40 MB in 2,800 (Serp
 SHAPES.VGA alone is 19 MB of it, 8.8 MB of it different blocks: a second pass comes too late for the 1 MB cache.
 On the PC 4,382 names were not there; most are the second tries in upper case, which the badge build leaves out.
 
-### The rate
-There is no rate for this engine yet. Two were measured on the badge for other programs: **4.0 ms** for a million PC
-instructions (an emulator core in plain C) and **12.2 ms** (Grim Fandango, a C++ engine with much data in PSRAM). Every
-badge time below is an estimate with both ends, until the first run of this port replaces them.
+### On the badge (2026-12-26, nine runs, debug build, `bg-walk.txt` and `bg-start.txt`)
+The rate is **6 ms** for a million PC instructions in drawing (between the 4.0 of an emulator core and the 12.2 of Grim
+Fandango), and 23 ms in reading a part of the map, card reads included.
 
-| What | Million instructions | Badge, estimated |
+| What | Badge | PC, million |
 |---|---|---|
-| Start | 954 to 981 | 3.8 to 12.0 s, and the card's reads |
-| One full picture | 0.9 to 1.5 | 4 to 18 ms |
-| Save, load | 258, 719 | 1.0 to 3.1 s, 2.9 to 8.8 s |
+| One full picture, Trinsic and Britain | 9.0 and 5.4 ms | 1.51 and 0.91 |
+| A tick, mean in the walks | 0.6 to 1.8 ms | 0.05 to 0.11 |
+| Paint while walking or running, mean (dearest) | 1.1 to 2.3 ms (9.2) | |
+| Turns of the main loop a second while walking | 73 to 90 | 98 |
+| Dearest tick in the walks | 377 ms (Trinsic), 268 ms (Britain) | |
+| One bit of reading ahead, dearest | 131 ms: the card, not the 8 ms that were meant | 2.5 |
+| A jump to Britain, four map parts at once | 3.1 s | |
+| Sound on core 1, for a second | 52 (silence) to 121 ms; dearest block 7.5 of 11.6 ms | 17 to 22 |
+| Start with a new game | 52 s, with `5-badge` 32 s | |
+| Start with the last game | 40 s before `5-badge`; not measured after | |
+| Save, load | 15 s, 31 s (load before `5-badge`) | 258, 719 |
+| Least free PSRAM in all of it | 17.7 MB; internal 235 KB | |
+
+What the runs showed:
+- Run 1 crashed at the first map part. The toolchain's libstdc++ gives each `shared_ptr` a FreeRTOS mutex, one block of
+  internal memory for each object on the map. Fixed with `_GLIBCXX_HAVE_ATOMIC_LOCK_POLICY` (CMakeLists.txt) and
+  `heap_caps_malloc_extmem_enable(0)`. The first fixes the mutexes; the second keeps small blocks in PSRAM.
+- The define has a price: `std::filesystem::directory_iterator` may crash (homm2 build 4). Exult has one, in
+  `Game_window::MakeEmergencySave()`. Not tested here; it must go before a release.
+- Runs 2 to 4 crashed in `read_npcs()`: the start that was cut off had left the files of a new game, and Exult read them
+  as saved ones. That can happen to any player. `5-badge` now makes a new game of files without `gamewin.dat`.
+- `U7exists()` answered with a C++ exception when a file was not there: 20 of the 52 seconds. `5-badge` asks the card.
+- With `char` unsigned, health and food below zero were read wrong (`actorio.cc`). Fixed in `5-badge`; found by reading.
+- What is left of a start is the card: 61 % of the time is waiting for it, 209 files are written for a new game. Saves
+  and loads open 460 and write 200 small files. Keeping `gamedat` in memory (17 MB are free) and on the card as one
+  file is the next step.
+- The build without `1-memory` crashed in its two runs before the mutexes were found, and was not run again.
+- The microphone heard the intro of the release build at -36 to -40 dB against -54 to -59 dB of the silent room. The
+  peaks (694, 781, 876, 1041, 1170, 1387, 1560 Hz) are notes of the PC's sound file: no octave shift.
 
 ### Sound (PC, on the audio thread)
-| What | Million instructions a second | Core 1, estimated |
+| What | Million instructions a second | Core 1, estimated before the badge run |
 |---|---|---|
 | Silence (the synthesizer runs all the same) | 14 to 15 | 6 to 18 % |
 | Music, or music and speech | 17 to 22 | 7 to 27 % |
@@ -81,7 +104,7 @@ takes 1 million instructions (8 ms on the badge) from each turn of the main loop
 tiles to the picture. A glide over the borders round Britain at 20 tiles a second, faster
 than the hero walks (`tools/host/tests/bg-far.txt`), in million instructions:
 
-| | Before | After | Badge after, estimated |
+| | Before | After | Badge after, estimated before the run |
 |---|---|---|---|
 | Dearest tick on the way north into Britain | 90 | no part read at once in four runs; see below | |
 | Dearest tick on the way east | 49 | as above | |
@@ -109,16 +132,14 @@ new game with a typed name, a saved game with a typed name, the inventory, comba
 menu. The whole intro film ran to its end once; nobody looked at it.
 
 Not tested: a fight, spells, a dungeon, a full party, the end films, Serpent Isle's towns, 320x200 in this build, the
-keys and the mouse of the badge, how the sound sounds, and all that runs only on the badge (`u7_tanmatsu.cpp`, `u7_picture.c`, the SDL
-layer, the file cache on FAT).
+keys and the mouse of the badge, how the sound sounds to a person, and Serpent Isle on the badge.
 
 ## Next
-1. First badge run: `bg-walk.txt` as `/sd/ultima7/test/script.txt`, with a config that has no intro and no fades, in the
-   build without `1-memory` and in the one with it. The log is `/sd/ultima7/ultima7-log.txt`. The rate is badge
-   milliseconds divided by the PC's millions, line by line. `sound:` lines give core 1's share.
-2. The stack of the audio task (12 KB) and the first notes after a pause: only the badge can say.
-3. The start's reads, if the card makes it slow.
-4. Serpent Isle on the badge.
+1. The owner's play test: keys, mouse, typing a name, talk, volume.
+2. Saves and loads: `gamedat` in memory. The load and the start with the last game are to be measured again.
+3. `MakeEmergencySave()` without `std::filesystem`.
+4. Reading ahead: smaller card reads, or on core 1, as one bit can take 131 ms.
+5. Serpent Isle on the badge.
 
 ## Lessons for the skill
 - Exult 1.12.1 (Ultima VII, both parts) is a go on paper: 32-bit heap 6.3 MB at the start, 14.7 MB peak in Britain, 1.71 MB of RV32 code without scalers, a 400x240 redraw 0.9 M host instructions. Source: SCOUT.md. Badge: no. Belongs: choosing.md, "Worked examples".
@@ -140,3 +161,9 @@ layer, the file cache on FAT).
 - Look at the profile before splitting work: half of the time of reading Exult's map was one `std::map` search for a shape. A table of the 2,048 last answers and one of pointers took a fifth to a quarter off. Source: tools/host/profile.py. Badge: no. Belongs: references on speed.
 - `backtrace()` in a SIGPROF handler crashed in a 32-bit build here; following the frame pointers (`-fno-omit-frame-pointer`) works. Block SIGPROF in the audio thread, or it is in the profile. Source: tools/host/pc_sys.cc. Badge: no. Belongs: choosing.md.
 - To compare two builds by what is around the hero, first read all that the count looks at. A build that reads ahead has more there, which looks like a fault. Source: port/u7_script.cc, `sum()`. Badge: no. Belongs: testing on the PC.
+- Each `shared_ptr` costs a FreeRTOS mutex in internal memory with this toolchain. An engine with thousands of objects dies of it with "Allocation of 92 bytes failed" while 25 MB of PSRAM are free. `-D_GLIBCXX_HAVE_ATOMIC_LOCK_POLICY=1` for the C++ files, but not together with `directory_iterator`. Source: host/badge run 1, components/exult/CMakeLists.txt. Badge: yes. Belongs: toolchain.md.
+- `heap_caps_malloc_extmem_enable(0)` at run time does what `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0` does, without building everything again. Source: port/u7_tanmatsu.cpp. Badge: yes. Belongs: memory.
+- After a crash in the first start, look at what the first start left on the card: the next three crashes were its half-made files, not the first fault. Source: runs 2 to 4. Badge: yes. Belongs: symptoms on crashes.
+- "Is there a file" answered by an exception costs about 45 ms each on the badge: `linear_search_fdes` in the profile. Source: patches/5-badge.patch, 52 to 32 s of start. Badge: yes. Belongs: 6-slow.md.
+- `CMAKE_CONFIGURE_DEPENDS` on the patches of a folder does not see a new patch: name the folder too, and look for the change in the built tree before a badge run. It cost two runs. Source: components/exult/CMakeLists.txt. Badge: yes. Belongs: patching.md.
+- Cost on the PC says nothing about many small files on FAT: a save of 258 million instructions took 15 s, not 1 to 3. Count opened and written files, at 20 to 60 ms each. Source: host/badge run 5. Badge: yes. Belongs: choosing.md.

@@ -32,7 +32,7 @@ folders = ["", "audio", "audio/midi_drivers", "conf", "files", "files/zip", "fli
            "imagewin", "objs", "pathfinder", "shapes", "shapes/shapeinf", "usecode"]
 inc = [f"-I{C}/port/engine_config", f"-I{C}/port/shim", f"-I{C}/port", f"-I{C}/port/flx", f"-I{C}/port/flx/data", f"-I{C}/port/flx/data/bg"]
 inc += [f"-I{TREE}/{f}" for f in folders] + [f"-I{TREE}/server", f"-I{TREE}/tools", "-I/usr/include/SDL2"]
-common = "-m32 -O2 -g -fno-omit-frame-pointer -w -DNDEBUG -DHAVE_CONFIG_H -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DU7_SCRIPT -DSDL_MAIN_HANDLED"
+common = "-m32 -O2 -g -funsigned-char -fno-omit-frame-pointer -w -DNDEBUG -DHAVE_CONFIG_H -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DU7_SCRIPT -DSDL_MAIN_HANDLED"
 cxx = f"{common} -std=c++17 " + " ".join(inc)
 engine = cxx + " -DSDL_PollEvent=u7_poll_event -DSDL_GetMouseState=u7_mouse_state"
 data = '-DEXULT_DATADIR=\\"' + os.path.join(ROOT, "host/flx") + '\\"'

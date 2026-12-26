@@ -254,6 +254,11 @@ extern "C" void u7_tanmatsu_start( u7_fatal_fn fatal )
     }
 #endif
     heap_caps_register_failed_alloc_callback( allocFailed );
+    // The engine keeps its map in very many small blocks. With the sdkconfig's
+    // limit (64 bytes and less go to internal memory) they filled that before
+    // the first picture, and the drivers got none: the first badge run
+    // crashed there. All of malloc() is PSRAM from here on.
+    heap_caps_malloc_extmem_enable( 0 );
 
     setenv( "HOME", U7_GAME_DIR, 1 );
     writeFirstSettings();
