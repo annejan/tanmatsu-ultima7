@@ -5,7 +5,7 @@
 and port files as the badge build, with SDL 2 of the PC under it and no
 display (tools/host/pc_sys.cc).
 
-    taskset -c 10,11 tools/host/build.py [--no-memory-cuts] [output folder]
+    taskset -c 10,11 tools/host/build.py [--skip=1-memory.patch] [output folder]
 
 Result: <output folder>/ultima7, default host/pc.
 """
@@ -20,7 +20,10 @@ OUT = os.path.abspath(args[0]) if args else os.path.join(ROOT, "host/pc")
 TREE = os.path.join(OUT, "engine")
 os.makedirs(OUT, exist_ok=True)
 
-skip = ["--skip", "1-memory.patch"] if "--no-memory-cuts" in sys.argv else []  # to compare the two games
+skip = []  # to compare two games
+for a in sys.argv[1:]:
+    if a.startswith("--skip="):
+        skip += ["--skip", a[7:]]
 subprocess.run([sys.executable, os.path.join(ROOT, "tools/prepare_engine.py"), os.path.join(C, "exult"),
                 os.path.join(C, "patches"), TREE, *skip],
                check=True)

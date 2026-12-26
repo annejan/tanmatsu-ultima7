@@ -1,7 +1,8 @@
 # NOTES: Ultima VII on the Tanmatsu
 
-State on 2026-12-26: scouted (`SCOUT.md`: go with small cuts), then the port started. The first builds link, debug and
-release, without sound. Their PC tests pass. Nothing has run on a badge yet. The owner's card has the data in
+State on 2026-12-26: scouted (`SCOUT.md`: go with small cuts), then the port started. The debug and
+release builds link. Music, speech and reading the map ahead work on the PC, and all 13 PC tests pass. Nothing has run on
+a badge yet. The owner's card has the data in
 `/sd/ultima7`; the staged copy is in `~/scout-data/sdcard/ultima7/`.
 
 ## The human's answers
@@ -17,6 +18,11 @@ release, without sound. Their PC tests pass. Nothing has run on a badge yet. The
 - Patches: `1-memory` (terrain tables: 4 bytes a tile, and unused ones are freed), `2-files` (the port's streams,
   checksums only without `no_crc`, no second try in upper case on FAT), `3-measure` (marks for the scripted run, and a
   getter for the conversation).
+- `4-map` reads the next part of the map a bit at a time, and makes the search for a shape and its data short. See "The
+  pause at the border of a map part".
+- Sound: `port/sdl2_audio.c` is SDL's audio device. port-kit's audio task on core 1 calls Exult's mixer at 22050 Hz
+  stereo and doubles it to the codec's 44100 Hz. The OPL synthesizer (`FMOpl`) runs inside the mixer, so it is on core 1
+  too. The game's core only opens a track or a speech sample. Sound effects are off in the first config.
 - `MEMORY_CUTS=0` builds without `1-memory`, to compare on the badge.
 - Port files that use the engine's classes know no ESP-IDF: they call `port/u7_sys.h`, which `u7_tanmatsu.cpp` and
   `u7_picture.c` have on the badge and `tools/host/pc_sys.cc` on the PC.
@@ -24,12 +30,12 @@ release, without sound. Their PC tests pass. Nothing has run on a badge yet. The
   badge from `/sd/ultima7/test/script.txt`. `cost` in its lines is milliseconds on the badge and millions of
   instructions on the PC: the two for one script give the badge's rate.
 
-## Measured (PC, 32-bit, 400x240, no sound, no fades; heap is the engine's own)
+## Measured (PC, 32-bit, 400x240, no fades; heap is the engine's own)
 | What | With `1-memory` | Without |
 |---|---|---|
 | Heap after the start, Trinsic | 6.9 MB | 7.3 MB |
 | Britain by day, a walk and a run, peak | 14.2 MB | 16.5 MB |
-| 16 places over the map, twice, peak | 16.7 MB | 22.0 MB |
+| 16 places over the map, twice, peak | 16.7 MB (17.8 MB with sound and `4-map`) | 22.0 MB |
 | Ground and things at those places, and after a load | 33 equal numbers of 33 | |
 
 The heap has the 1 MB file cache in it, and not the pictures for the panel (about 0.4 MB) or the game's stack (256 KB).
@@ -39,12 +45,61 @@ The heap has the 1 MB file cache in it, and not the pictures for the panel (abou
 | Start without checksums (Black Gate, Serpent Isle) | 954, 981 (the scout's: 3,100 to 3,600) |
 | One full picture: Trinsic, Britain | 1.5, 0.9 |
 | A picture to the panel, with the PC's stand-in for the colour conversion | 0.7 at most |
-| Dearest single tick in the walks (the map's next part is read) | 262 |
+| Dearest single tick in the walks before `4-map` (Britain's part of the map, read at once after a jump) | 262 |
 | Save, load | 258, 719 |
 
 Files at the start: 31 MB read in 2,240 reads (Black Gate), 40 MB in 2,800 (Serpent Isle). The scout counted 164 MB.
 SHAPES.VGA alone is 19 MB of it, 8.8 MB of it different blocks: a second pass comes too late for the 1 MB cache.
 On the PC 4,382 names were not there; most are the second tries in upper case, which the badge build leaves out.
+
+### The rate
+There is no rate for this engine yet. Two were measured on the badge for other programs: **4.0 ms** for a million PC
+instructions (an emulator core in plain C) and **12.2 ms** (Grim Fandango, a C++ engine with much data in PSRAM). Every
+badge time below is an estimate with both ends, until the first run of this port replaces them.
+
+| What | Million instructions | Badge, estimated |
+|---|---|---|
+| Start | 954 to 981 | 3.8 to 12.0 s, and the card's reads |
+| One full picture | 0.9 to 1.5 | 4 to 18 ms |
+| Save, load | 258, 719 | 1.0 to 3.1 s, 2.9 to 8.8 s |
+
+### Sound (PC, on the audio thread)
+| What | Million instructions a second | Core 1, estimated |
+|---|---|---|
+| Silence (the synthesizer runs all the same) | 14 to 15 | 6 to 18 % |
+| Music, or music and speech | 17 to 22 | 7 to 27 % |
+| Dearest block of 512 frames (11.6 ms of sound) | 0.48 | 1.9 to 5.9 ms |
+
+To start a track costs the game's core 1 to 2 million, a speech sample 1 to 6.5 million. With sound the heap after the
+start is 7.1 MB. Music and speech together reach full scale: at most 46 samples a second of the test's sound are cut
+off, in 44,100 pairs. Nobody has listened to it. The spectrum shows notes and speech without gaps. Track 3 of The Black Gate does not
+start (`start_music()` says no); the reason was not looked for. Its other tracks in the test do.
+
+### The pause at the border of a map part
+The map has 144 parts of 256x256 tiles. Exult read one at once, when the picture touched it. Now `Game_map::read_ahead()`
+takes 1 million instructions (8 ms on the badge) from each turn of the main loop as soon as a part is nearer than 48
+tiles to the picture. A glide over the borders round Britain at 20 tiles a second, faster
+than the hero walks (`tools/host/tests/bg-far.txt`), in million instructions:
+
+| | Before | After | Badge after, estimated |
+|---|---|---|---|
+| Dearest tick on the way north into Britain | 90 | no part read at once in four runs; see below | |
+| Dearest tick on the way east | 49 | as above | |
+| One bit of reading ahead | | 2.5 at most | 10 to 31 ms |
+| Arriving in Britain by a jump (moongate, load): read at once, as before | 262 | 204 | 0.8 to 2.5 s |
+
+The test build logs each part that is read at once and each tick above 15 million. In those four runs the parts were read
+at once only at the start, after the jump and after the load. Six ticks of 20 to 64 million were left on the way, mostly close to 31.5 or twice that. They are not the map; most likely it is people who look for their
+way, but that was not proven. On the badge one would be 0.1 to 0.8 s.
+
+What a player reaches before it is ready is read at once, so nothing is missing; on a badge at the
+slow end that can happen to someone who runs. The faster search alone took a fifth to a quarter off the jumps.
+Ground and things at the 16 places, twice, and after a load are the same with and without `4-map` (33 of 33). The price
+is memory: up to 3.0 MB more at the border itself, and nearly the same peak once the player has been there (15.9 MB
+in both).
+
+Core 1 does not read the map. The engine's objects, its shape cache and its file streams have no locks, and the
+main loop can give the time.
 
 App: debug 2,372,736 bytes, release 2,193,152 bytes, limit 3,276,800.
 
@@ -54,15 +109,15 @@ new game with a typed name, a saved game with a typed name, the inventory, comba
 menu. The whole intro film ran to its end once; nobody looked at it.
 
 Not tested: a fight, spells, a dungeon, a full party, the end films, Serpent Isle's towns, 320x200 in this build, the
-keys and the mouse of the badge, sound, and all that runs only on the badge (`u7_tanmatsu.cpp`, `u7_picture.c`, the SDL
+keys and the mouse of the badge, how the sound sounds, and all that runs only on the badge (`u7_tanmatsu.cpp`, `u7_picture.c`, the SDL
 layer, the file cache on FAT).
 
 ## Next
 1. First badge run: `bg-walk.txt` as `/sd/ultima7/test/script.txt`, with a config that has no intro and no fades, in the
    build without `1-memory` and in the one with it. The log is `/sd/ultima7/ultima7-log.txt`. The rate is badge
-   milliseconds divided by the PC's millions, line by line.
-2. The start's reads, if the card makes it slow.
-3. Sound: Exult's OPL synthesizer and speech on core 1. `port/sdl2_audio.c` says "no device" now.
+   milliseconds divided by the PC's millions, line by line. `sound:` lines give core 1's share.
+2. The stack of the audio task (12 KB) and the first notes after a pause: only the badge can say.
+3. The start's reads, if the card makes it slow.
 4. Serpent Isle on the badge.
 
 ## Lessons for the skill
@@ -81,3 +136,7 @@ layer, the file cache on FAT).
 - `git submodule add --reference` fails with a shallow sibling. Clone with `--depth 1 -b <tag>`, `git submodule add` the existing folder, `git submodule absorbgitdirs`, and `shallow = true` in `.gitmodules`. Badge: no. Belongs: scaffold.
 - A film or a fade makes every measured number depend on the PC: with the intro in it, a start was 43,900 M instructions instead of 954 M. Test configs skip both. Source: tools/host/run.py. Badge: no. Belongs: choosing.md.
 - To see whether a memory cut loses anything, play one script in both builds and compare a number made from the ground and the things around the hero at 16 places, twice. Source: tools/host/tests/bg-sums.txt. Badge: no. Belongs: diagnostics.md.
+- A pause at a map border can be removed without a second thread: read the next part in small steps from the main loop, finish it at once when it is needed sooner, and say "not read" until it is whole. After that Exult read no part at once at a border; the dearest bit is 2.5 million instructions, where it was 90 at once. A hook that runs at each 16 tiles (`cache_out()`) first undid it: look for who else touches the half-read part. Source: components/exult/patches/4-map.patch, tools/host/tests/bg-far.txt. Badge: no. Belongs: references on stalls.
+- Look at the profile before splitting work: half of the time of reading Exult's map was one `std::map` search for a shape. A table of the 2,048 last answers and one of pointers took a fifth to a quarter off. Source: tools/host/profile.py. Badge: no. Belongs: references on speed.
+- `backtrace()` in a SIGPROF handler crashed in a 32-bit build here; following the frame pointers (`-fno-omit-frame-pointer`) works. Block SIGPROF in the audio thread, or it is in the profile. Source: tools/host/pc_sys.cc. Badge: no. Belongs: choosing.md.
+- To compare two builds by what is around the hero, first read all that the count looks at. A build that reads ahead has more there, which looks like a fault. Source: port/u7_script.cc, `sum()`. Badge: no. Belongs: testing on the PC.

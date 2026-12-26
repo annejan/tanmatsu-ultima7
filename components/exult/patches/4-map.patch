@@ -1,0 +1,351 @@
+--- a/exult.cc
++++ b/exult.cc
+@@ -1348,6 +1348,8 @@
+ 			Mouse::mouse->blit_dirty();
+ 		}
+ 		U7_MEASURE(U7_SHOW, true);
++		gwin->get_map()->read_ahead();    // Tanmatsu
++		U7_MEASURE(U7_AHEAD, true);
+ 	}
+ }
+ 
+--- a/gamemap.cc
++++ b/gamemap.cc
+@@ -49,6 +49,7 @@
+ #include "shapeinf.h"
+ #include "spellbook.h"
+ #include "ucsched.h"
++#include "u7_sys.h"
+ #include "virstone.h"
+ #include "weaponinf.h"
+ 
+@@ -136,6 +137,147 @@
+ 		  map_patches(std::make_unique<Map_patch_collection>()) {}
+ 
+ /*
++ *  Tanmatsu: read a superchunk in bits, see gamemap.h. The order is that of
++ *  get_superchunk_objects().
++ */
++
++struct Game_map::Ahead {
++	int                              schunk;
++	int                              terrains = 0, fixed = 0;    // chunks done
++	bool                             ireg_open = false;
++	std::unique_ptr<IFileDataSource> ifix;
++	std::unique_ptr<FlexFile>        flex;
++	std::unique_ptr<IDataSource>     ireg;
++	double                           stop = 0;    // u7_cost() at which to stop
++};
++
++bool Game_map::ahead_step() {
++	Ahead&    a   = *ahead;
++	const int scy = 16 * (a.schunk / 12);    // Get abs. chunk coords.
++	const int scx = 16 * (a.schunk % 12);
++	char      fname[128];
++	if (a.terrains < 256) {
++		get_chunk_objects(scx + a.terrains % 16, scy + a.terrains / 16);
++		a.terrains++;
++		return true;
++	}
++	if (a.fixed < 256) {
++		if (!a.ifix) {
++			if (!is_system_path_defined("<PATCH>")
++				|| !U7exists(get_schunk_file_name(PATCH_U7IFIX, a.schunk, fname))) {
++				get_schunk_file_name(U7IFIX, a.schunk, fname);
++			}
++			a.ifix = std::make_unique<IFileDataSource>(fname);
++			if (a.ifix->good()) {
++				a.flex = std::make_unique<FlexFile>(fname);
++			}
++			return true;
++		}
++		if (!a.flex) {
++			a.fixed = 256;
++			return true;
++		}
++		size_t       len;
++		const uint32 offset = a.flex->get_entry_info(a.fixed, len);
++		if (len) {
++			get_ifix_chunk_objects(
++					a.ifix.get(), static_cast<int>(a.flex->get_vers()), offset, len,
++					scx + a.fixed % 16, scy + a.fixed / 16);
++		}
++		a.fixed++;
++		return true;
++	}
++	if (!a.ireg_open) {
++		a.ireg_open = true;
++		a.flex.reset();
++		a.ifix.reset();
++		if (!schunk_cache[a.schunk] || schunk_cache_sizes[a.schunk] < 0) {
++			a.ireg = std::make_unique<IFileDataSource>(
++					get_schunk_file_name(U7IREG, a.schunk, fname));
++		} else if (schunk_cache_sizes[a.schunk]) {
++			a.ireg = std::make_unique<IBufferDataView>(
++					schunk_cache[a.schunk], schunk_cache_sizes[a.schunk]);
++		}
++		if (a.ireg && !a.ireg->good()) {
++			a.ireg.reset();    // No objects here.
++		}
++		return true;
++	}
++	if (a.ireg) {
++		Game_window*  gwin  = Game_window::get_instance();
++		Barge_object* barge = gwin->get_moving_barge();
++		ahead_pause         = true;
++		read_ireg_objects(a.ireg.get(), scx, scy);
++		ahead_pause = false;
++		if (!barge && gwin->get_moving_barge()) {    // As Game_window::set_scrolls() does.
++			barge = gwin->get_moving_barge();
++			gwin->set_moving_barge(nullptr);
++			gwin->set_moving_barge(barge);
++		}
++		if (!a.ireg->eof()) {
++			return true;
++		}
++	}
++	// The end of get_ireg_objects() and of get_superchunk_objects().
++	const int schunk = a.schunk;
++	ahead.reset();
++	if (schunk == 10 * 12 + 11 && Game::get_game_type() == SERPENT_ISLE) {
++		// Lever in SilverSeed:
++		Game_object_vector vec;
++		if (Game_object::find_nearby(
++					vec, Tile_coord(2936, 2726, 0), 787, 0, 0, c_any_qual, 5)) {
++			vec[0]->move(2937, 2727, 2);
++		}
++	}
++	delete[] schunk_cache[schunk];
++	schunk_cache[schunk]       = nullptr;
++	schunk_cache_sizes[schunk] = -1;
++	schunk_read[schunk]        = true;
++	map_patches->apply(schunk);
++	return false;
++}
++
++void Game_map::finish_ahead() {
++	if (ahead) {
++		ahead->stop = 1e30;
++		while (ahead_step()) {
++		}
++	}
++}
++
++void Game_map::read_ahead() {
++	if (!ahead) {
++		// How far from the edge of the picture, in tiles.
++		constexpr const int far = 48;
++		Game_window*        gwin = Game_window::get_instance();
++		const int           x0   = gwin->get_scrolltx();
++		const int           y0   = gwin->get_scrollty();
++		const int           w    = gwin->get_width() / c_tilesize;
++		const int           h    = gwin->get_height() / c_tilesize;
++		// The four sides first: a corner is reached later.
++		const int px[] = {x0 - far, x0 + w + far, x0 + w / 2, x0 + w / 2,
++						  x0 - far, x0 + w + far, x0 - far,   x0 + w + far};
++		const int py[] = {y0 + h / 2, y0 + h / 2, y0 - far,     y0 + h + far,
++						  y0 - far,   y0 - far,   y0 + h + far, y0 + h + far};
++		for (size_t i = 0; i < std::size(px) && !ahead; i++) {
++			const int sx = ((px[i] + c_num_tiles) % c_num_tiles) / c_tiles_per_schunk;
++			const int sy = ((py[i] + c_num_tiles) % c_num_tiles) / c_tiles_per_schunk;
++			if (!schunk_read[12 * sy + sx]) {
++				ahead         = std::make_unique<Ahead>();
++				ahead->schunk = 12 * sy + sx;
++			}
++		}
++		if (!ahead) {
++			return;
++		}
++	}
++	const double stop = u7_cost() + U7_AHEAD_COST;
++	ahead->stop       = stop;
++	while (ahead_step() && u7_cost() < stop) {
++	}
++}
++
++/*
+  *  Deleting map.
+  */
+ 
+@@ -278,6 +420,7 @@
+  */
+ 
+ void Game_map::clear() {
++	ahead.reset();
+ 	if (num == 0) {
+ 		clear_chunks();
+ 	}
+@@ -749,6 +892,7 @@
+  */
+ 
+ void Game_map::write_ireg() {
++	finish_ahead();
+ 	// Write each superchunk to Iregxx.
+ 	for (int schunk = 0; schunk < c_num_schunks * c_num_schunks; schunk++) {
+ 		// Only write what we've read.
+@@ -948,6 +1092,8 @@
+ 		if (!entlen || entlen == 1) {
+ 			if (container) {
+ 				return;    // Skip 0's & ends of containers.
++			} else if (ahead_pause && u7_cost() >= ahead->stop) {
++				return;    // Tanmatsu: ahead_step() goes on from here.
+ 			} else {
+ 				continue;
+ 			}
+@@ -1260,6 +1406,20 @@
+ 
+ void Game_map::get_superchunk_objects(int schunk    // Superchunk #.
+ ) {
++#ifdef U7_SCRIPT
++	struct At_once {    // Tanmatsu: a stop that the player may notice
++		int    schunk;
++		double began = u7_cost();
++
++		~At_once() {
++			u7_log("  map part %d read at once: cost %.1f", schunk, u7_cost() - began);
++		}
++	} const at_once{schunk};
++#endif
++	if (ahead && ahead->schunk == schunk) {    // Tanmatsu: a part is there.
++		finish_ahead();
++		return;
++	}
+ 	get_map_objects(schunk);       // Get map objects/scenery.
+ 	get_ifix_objects(schunk);      // Get objects from ifix.
+ 	get_ireg_objects(schunk);      // Get moveable objects.
+@@ -1798,6 +1958,10 @@
+ 		chunk_flags[(sy + 1) % 12][sx]             = true;
+ 		chunk_flags[(sy + 1) % 12][(sx + 1) % 12]  = true;
+ 	}
++	// Tanmatsu: a half read one that is too far away now has to go as a whole.
++	if (ahead && !chunk_flags[ahead->schunk / 12][ahead->schunk % 12]) {
++		finish_ahead();
++	}
+ 	for (sy = 0; sy < 12; sy++) {
+ 		for (sx = 0; sx < 12; sx++) {
+ 			if (chunk_flags[sy][sx]) {
+--- a/gamemap.h
++++ b/gamemap.h
+@@ -75,6 +75,16 @@
+ 	char* schunk_cache[144];
+ 	int   schunk_cache_sizes[144];
+ 	int   caching_out;    // >0 in 'cache_out_schunk'.
++
++	// Tanmatsu: the superchunk that is being read ahead, a bit each turn of the
++	// main loop (read_ahead()), so that the game does not stop when the player
++	// gets there. Until all of it is there, schunk_read[] says false.
++	struct Ahead;
++	std::unique_ptr<Ahead> ahead;
++	bool                   ahead_pause = false;    // read_ireg_objects() may stop between chunks
++
++	bool ahead_step();      // the next bit; true: there is more
++	void finish_ahead();    // all that is left of it, now
+ 	std::unique_ptr<Map_patch_collection> map_patches;
+ 
+ 	Map_chunk*            create_chunk(int cx, int cy);
+@@ -92,6 +102,7 @@
+ 	static void clear_chunks();
+ 	void        clear();            // Clear out old map.
+ 	void        read_map_data();    // Read in 'ifix', 'ireg', etc.
++	void        read_ahead();       // Tanmatsu: call once in each turn of the main loop
+ 
+ 	static bool is_v2_chunks() {
+ 		return v2_chunks;
+--- a/shapeid.cc
++++ b/shapeid.cc
+@@ -119,6 +119,7 @@
+ 	for (auto& cache : shape_cache) {
+ 		cache.clear();
+ 	}
++	forget_recent();
+ 
+ 	shapes.reset_imports();
+ 
+@@ -366,6 +367,7 @@
+ ) {
+ 	U7FileManager::get_ptr()->reset();    // Cache no longer valid.
+ 	shape_cache[shape_kind].clear();
++	forget_recent();
+ 	switch (shape_kind) {
+ 	case U7_SHAPE_SHAPES:
+ 		read_shape_info();
+@@ -480,8 +482,18 @@
+ 		return cache;
+ 	}
+ 	using cache_key = std::pair<int, int>;
++	Recent_shape* r = nullptr;
++	if (shape_kind == SF_SHAPES_VGA) {
++		r = &recent[(static_cast<unsigned>(shapenum) * 33 + framenum) % std::size(recent)];
++		if (r->shapenum == shapenum && r->framenum == framenum) {
++			return r->cache;
++		}
++	}
+ 	auto iter = shape_cache[shape_kind].find(cache_key(shapenum, framenum));
+ 	if (iter != shape_cache[shape_kind].cend()) {
++		if (r) {
++			*r = Recent_shape{shapenum, framenum, iter->second};
++		}
+ 		return iter->second;
+ 	}
+ 	if (shape_kind == SF_SHAPES_VGA) {
+--- a/shapeid.h
++++ b/shapeid.h
+@@ -88,6 +88,22 @@
+ 	//   is found when playing BG
+ 	using Shape_cache = std::map<std::pair<int, int>, Cached_shape>;
+ 	Shape_cache shape_cache[static_cast<int>(SF_COUNT)];
++
++	// Tanmatsu: the frames of the map's shapes that were asked for last. The
++	// search in shape_cache was half of the time of reading a part of the map.
++	struct Recent_shape {
++		int          shapenum = -1, framenum = -1;
++		Cached_shape cache{nullptr, false};
++	};
++
++	Recent_shape recent[2048];
++
++	void forget_recent() {
++		for (auto& r : recent) {
++			r = Recent_shape();
++		}
++	}
++
+ 	void        read_shape_info();
+ 
+ public:
+--- a/shapes/shapevga.cc
++++ b/shapes/shapevga.cc
+@@ -516,6 +516,7 @@
+ ) {
+ 	info_read = false;
+ 	info.clear();
++	std::fill(std::begin(known), std::end(known), nullptr);    // Tanmatsu
+ 	read_info(game);
+ }
+ 
+--- a/shapes/shapevga.h
++++ b/shapes/shapevga.h
+@@ -41,6 +41,7 @@
+ class Shapes_vga_file : public Vga_file {
+ 	std::map<int, Shape_info> info;     // Extra info. about each shape.
+ 	Shape_info                zinfo;    // A fake one (all 0's).
++	Shape_info*               known[1100] = {};     // Tanmatsu: found in `info` before
+ 	bool                      info_read = false;    // True when info is set.
+ 	void Read_Shapeinf_text_data_file(bool editing, Exult_Game game_type);
+ 	void Read_Bodies_text_data_file(bool editing, Exult_Game game_type);
+@@ -62,8 +63,15 @@
+ 	Shape* new_shape(int shapenum) override;
+ 
+ 	Shape_info& get_info(int shapenum) {
++		const bool small = static_cast<unsigned>(shapenum) < std::size(known);
++		if (small && known[shapenum]) {
++			return *known[shapenum];
++		}
+ 		auto it = info.find(shapenum);
+ 		if (it != info.end()) {
++			if (small) {
++				known[shapenum] = &it->second;
++			}
+ 			return it->second;
+ 		}
+ 		return zinfo;

@@ -1,0 +1,24 @@
+# args: --bg --nomenu
+# Over the borders of the 256x256 tile parts of the map, faster than anyone
+# walks: the dearest tick says what reading the next part costs at once.
+game
+wait 300
+hour 12
+tp 960 1400 0
+wait 1500
+mark arrive
+glide 0 -1 12000 20
+mark north-britain
+glide 1 0 12000 20
+mark east-britain
+glide 0 1 14000 20
+mark south
+glide -1 -1 14000 20
+mark northwest
+shot far
+sum
+save 1
+load 1
+wait 500
+sum
+leave

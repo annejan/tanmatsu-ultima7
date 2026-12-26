@@ -45,7 +45,8 @@ inventory, `c` combat, `s` save, `Esc` the menu.
 
 - The picture is 400x240, doubled to fill the panel. The original's 320x200
   shows less of the world; `exult.cfg` can have it back. There are no scalers.
-- No sound yet.
+- Music (Exult's own OPL synthesizer) and speech. Sound effects are off.
+- The next part of the map is read a bit at a time while you walk.
 - Files go through a cache, because the card is slow for small reads, and the
   checksums of Exult's own data files are not calculated at each start.
 - No Exult Studio, no Ogg Vorbis music, no screenshots as PNG.

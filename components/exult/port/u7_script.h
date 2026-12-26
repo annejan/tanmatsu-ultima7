@@ -13,7 +13,7 @@
 #ifdef U7_SCRIPT
 #	include <SDL_events.h>
 
-enum U7_mark { U7_LOOP, U7_TICK, U7_PAINT, U7_SHOW };
+enum U7_mark { U7_LOOP, U7_TICK, U7_PAINT, U7_SHOW, U7_AHEAD };
 
 /// Read the script. Without one the game runs as always.
 bool u7_script_open(const char* path, const char* output_folder);

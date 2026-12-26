@@ -33,6 +33,14 @@ void u7_log(const char* format, ...) __attribute__((format(printf, 1, 2)));
 /// the rate between them.
 double u7_cost(void);
 
+/// How much of that one turn of the main loop may give to reading the map
+/// ahead of the player (patches/4-map.patch).
+#ifdef ESP_PLATFORM
+#	define U7_AHEAD_COST 8.0    // ms
+#else
+#	define U7_AHEAD_COST 1.0    // million instructions
+#endif
+
 /// Heap in use by the engine, and the highest so far, in bytes; 0 if unknown.
 /// `peak_reset` starts a new highest.
 void u7_heap(size_t* used, size_t* peak, bool peak_reset);

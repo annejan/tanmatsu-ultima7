@@ -16,6 +16,7 @@
 //   answers                 list the answers on the screen
 //   expect WHAT             "talk" or "notalk": is a conversation going on?
 //   walk DX DY MS [SPEED]   walk that way
+//   glide DX DY MS [TILES]  move so many tiles a second, through anything
 //   tp X Y Z                put the party somewhere else
 //   hour H                  set the clock
 //   sum                     a number for the ground and the things near the Avatar
@@ -67,6 +68,7 @@ namespace {
 			{ "tick", 0, 0, 0},
             {"paint", 0, 0, 0},
             { "show", 0, 0, 0},
+            {"ahead", 0, 0, 0},
             { "full", 0, 0, 0},
     };
 	FILE*                 script = nullptr;
@@ -77,6 +79,8 @@ namespace {
 	double                last  = 0, mark_cost = 0;
 	bool                  started = false, busy = false, waiting = false;
 	int                   walk_x = 0, walk_y = 0, walk_speed = 125;
+	int                   glide_x = 0, glide_y = 0, glide_rate = 0, glide_done = 0;
+	Uint32                glide_from = 0;
 	int                   held = 0, held_x = 0, held_y = 0;
 	int                   line_number = 0;
 
@@ -198,7 +202,8 @@ namespace {
 	}
 
 	// The same place in two builds must give the same numbers. People and
-	// animals walk about, so they do not count.
+	// animals walk about, so they do not count. A part of the map that one build
+	// has read ahead and the other has not is read first.
 	void sum() {
 		auto*      gwin   = Game_window::get_instance();
 		auto*      map    = gwin->get_map();
@@ -208,6 +213,7 @@ namespace {
 			for (int dx = -4; dx <= 4; dx++) {
 				const int  cx    = (t.tx / c_tiles_per_chunk + dx + c_num_chunks) % c_num_chunks;
 				const int  cy    = (t.ty / c_tiles_per_chunk + dy + c_num_chunks) % c_num_chunks;
+				map->ensure_chunk_read(cx, cy);
 				Map_chunk* chunk = map->get_chunk(cx, cy);
 				for (int y = 0; y < c_tiles_per_chunk; y++) {
 					for (int x = 0; x < c_tiles_per_chunk; x++) {
@@ -315,6 +321,14 @@ namespace {
 			sscanf(r, "%d %d %d %d", &walk_x, &walk_y, &a, &d);
 			walk_speed = d;
 			until      = SDL_GetTicks() + a;
+		} else if (cmd == "glide") {
+			// Over anything, so many tiles a second: for the reading of the map.
+			glide_from = SDL_GetTicks();
+			d          = 12;
+			sscanf(r, "%d %d %d %d", &glide_x, &glide_y, &a, &d);
+			glide_rate = d;
+			glide_done = 0;
+			until      = glide_from + a;
 		} else if (cmd == "tp") {
 			sscanf(r, "%d %d %d", &a, &b, &c);
 			gwin->teleport_party(Tile_coord(a, b, c), true);
@@ -341,7 +355,7 @@ namespace {
 				const double v = u7_cost();
 				gwin->set_all_dirty();
 				gwin->paint_dirty();
-				add(sums[3], u7_cost() - v);
+				add(sums[4], u7_cost() - v);
 			}
 		} else if (cmd == "save" || cmd == "load") {
 			sscanf(r, "%d", &a);
@@ -374,7 +388,7 @@ namespace {
 		waiting = false;
 		busy = true;
 		while (script && !waiting && events.empty() && SDL_GetTicks() >= until) {
-			walk_x = walk_y = held = 0;
+			walk_x = walk_y = held = glide_x = glide_y = 0;
 			char line[200];
 			if (!fgets(line, sizeof(line), script)) {
 				fclose(script);
@@ -388,6 +402,15 @@ namespace {
 		auto* gwin = Game_window::get_instance();
 		if ((walk_x || walk_y) && started && gwin->main_actor_can_act()) {
 			gwin->start_actor(gwin->get_width() / 2 + walk_x, gwin->get_height() / 2 + walk_y, walk_speed);
+		}
+		if ((glide_x || glide_y) && started && gwin->main_actor_can_act()) {
+			const int now = static_cast<int>(SDL_GetTicks() - glide_from) * glide_rate / 1000;
+			for (; glide_done < now; glide_done++) {
+				auto*      act = gwin->get_main_actor();
+				const auto t   = act->get_tile();
+				act->move((t.tx + glide_x + c_num_tiles) % c_num_tiles, (t.ty + glide_y + c_num_tiles) % c_num_tiles, 0);
+				gwin->scroll_if_needed(act, act->get_tile());
+			}
 		}
 		busy = false;
 	}
@@ -437,6 +460,10 @@ void u7_measure(U7_mark mark, bool did_something) {
 		loops++;
 	} else if (did_something) {
 		add(sums[mark - U7_TICK], now - last);
+		if (mark == U7_TICK && now - last > 15) {
+			const auto t = Game_window::get_instance()->get_main_actor()->get_tile();
+			u7_log("  long tick: cost %.1f at %d,%d", now - last, t.tx, t.ty);
+		}
 	}
 	last = u7_cost();
 }
