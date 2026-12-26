@@ -1,0 +1,24 @@
+# Britain by day: the road south of the castle moat, on foot and at a run
+hour 12
+wait 500
+tp 1005 1252 0
+wait 4000
+mark arrive
+shot a
+full 20
+mark full
+walk -100 0 12000 125
+mark walk-w
+shot b
+walk 0 100 12000 125
+mark walk-s
+shot c
+walk 100 0 12000 62
+mark run-e
+shot d
+walk 0 -100 12000 62
+mark run-n
+shot e
+save 4
+load 4
+mark saved

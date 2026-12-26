@@ -8,7 +8,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 B=${1:-$ROOT/host/b32-upstream-v1.12.1}
 cp "$ROOT"/scout/hook/scout_hook.* "$B/"
 cd "$B"
-for d in files conf data shapes imagewin pathfinder gamemgr flic usecode audio gumps objs server; do
+[ -n "${QUICK:-}" ] || for d in files conf data shapes imagewin pathfinder gamemgr flic usecode audio gumps objs server; do
     taskset -c 11 make -j1 V=1 -C $d all >> make.log 2>&1
 done
 taskset -c 11 g++ -m32 -std=c++17 -O2 -g -DHAVE_CONFIG_H -D_REENTRANT -I. -Iheaders -Ifiles -Iimagewin -Ishapes -Iobjs -Iaudio -Igumps \

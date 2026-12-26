@@ -22,7 +22,9 @@
 #include <execinfo.h>
 #include <linux/perf_event.h>
 #include <malloc.h>
+#include <signal.h>
 #include <string>
+#include <sys/time.h>
 #include <sys/ioctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -151,14 +153,59 @@ static int open_counter() {
 	return syscall(SYS_perf_event_open, &a, 0, -1, -1, 0);
 }
 
+static int main_fd = open_counter();    // Opened before main(): counts the start too.
+
 static unsigned long long insns() {
-	static thread_local int fd = open_counter();
+	static thread_local int fd = gettid() == getpid() ? main_fd : open_counter();
 	unsigned long long      v  = 0;
 	if (read(fd, &v, sizeof v) != sizeof v) {
 		return 0;
 	}
 	return v;
 }
+
+// ---- a sampling profiler: 1 sample a millisecond of CPU time of the process ----
+static void*           samples[40000][10];
+static std::atomic_int nsamples{0};
+
+static void on_prof(int) {
+	inside      = 1;
+	const int i = nsamples++;
+	if (i < 40000) {
+		void*     bt[12];
+		const int c = backtrace(bt, 12);
+		for (int k = 2; k < c; k++) {
+			samples[i][k - 2] = bt[k];
+		}
+	}
+	inside = 0;
+}
+
+static void prof(bool on) {
+	void* bt[2];
+	backtrace(bt, 2);
+	signal(SIGPROF, on_prof);
+	itimerval t{};
+	t.it_interval.tv_usec = t.it_value.tv_usec = on ? 1000 : 0;
+	setitimer(ITIMER_PROF, &t, nullptr);
+}
+
+static void prof_dump(const char* name) {
+	prof(false);
+	FILE* f = fopen(name, "w");
+	for (int i = 0; i < nsamples && i < 40000; i++) {
+		fprintf(f, "1");
+		for (void* p : samples[i]) {
+			fprintf(f, " %p", p);
+		}
+		fprintf(f, "\n");
+	}
+	fclose(f);
+	nsamples = 0;
+	memset(samples, 0, sizeof samples);
+}
+
+static bool prof_at_start = getenv("SCOUT_PROF") ? (prof(true), true) : false;
 
 struct Bucket {
 	const char*        name;
@@ -281,6 +328,11 @@ static void run_script() {
 		} else if (k == "sites") {
 			sscanf(r, "%199s", s);
 			dump_sites((outdir + "/" + s + ".sites").c_str());
+		} else if (k == "prof") {
+			prof(true);
+		} else if (k == "profdump") {
+			sscanf(r, "%199s", s);
+			prof_dump((outdir + "/" + s + ".prof").c_str());
 		} else if (k == "save") {
 			sscanf(r, "%d", &a);
 			const auto v = insns();
@@ -342,6 +394,8 @@ void init() {
 void loop_begin() {
 	if (!started) {
 		started       = true;
+		init();
+		printf("STARTUP %.1f M, %u ms\n", insns() / 1e6, SDL_GetTicks());
 		const char* n = getenv("SCOUT_SCRIPT");
 		script        = n ? fopen(n, "r") : nullptr;
 		report("start");

@@ -1,0 +1,9 @@
+# One superchunk border after another at a run, with the profiler
+hour 12
+tp 1005 1252 0
+wait 2000
+prof
+walk 100 0 20000 62
+walk -100 0 20000 62
+profdump cross
+mark cross

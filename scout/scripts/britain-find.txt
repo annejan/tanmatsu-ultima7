@@ -1,0 +1,42 @@
+hour 12
+wait 300
+tp 920 1250 0
+wait 500
+shot b920_1250
+full 5
+mark b920_1250
+tp 960 1200 0
+wait 500
+shot b960_1200
+full 5
+mark b960_1200
+tp 1000 1250 0
+wait 500
+shot b1000_1250
+full 5
+mark b1000_1250
+tp 1040 1180 0
+wait 500
+shot b1040_1180
+full 5
+mark b1040_1180
+tp 900 1350 0
+wait 500
+shot b900_1350
+full 5
+mark b900_1350
+tp 1050 1350 0
+wait 500
+shot b1050_1350
+full 5
+mark b1050_1350
+tp 1000 1450 0
+wait 500
+shot b1000_1450
+full 5
+mark b1000_1450
+tp 920 1450 0
+wait 500
+shot b920_1450
+full 5
+mark b920_1450

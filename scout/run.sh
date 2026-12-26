@@ -25,7 +25,7 @@ cat > "$R/exult.cfg" <<XML
   <display><width>$w</width><height>$h</height></display>
   <game><width>$w</width><height>$h</height></game>
   <scale>1</scale><scale_method>point</scale_method><fill_mode>Fill</fill_mode><fill_scaler>point</fill_scaler>
-  <share_video_settings>yes</share_video_settings><fullscreen>no</fullscreen>
+  <share_video_settings>yes</share_video_settings><fullscreen>no</fullscreen><disable_fades>${NOFADE:-yes}</disable_fades>
  </video>
  <audio>
   <enabled>yes</enabled><sample_rate>${RATE:-22050}</sample_rate><stereo>${STEREO:-yes}</stereo>
@@ -39,4 +39,4 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=${AUDIODRV:-dummy} SDL_RENDER_DRIVE
 export SCOUT_SCRIPT=$script SCOUT_OUT=$R
 cd "$R"
 timeout ${LIMIT:-600} taskset -c 11 "$@" "$B" --$game --nomenu --nocrc -c "$R/exult.cfg" > "$R/log.txt" 2>&1 || echo "exit $?"
-grep -aE "^(MARK|  (tick|paint|show|full|audio)|SAVE|LOAD|unknown)|rror|xception" "$R/log.txt" || true
+grep -aE "^(MARK|  (tick|paint|show|full|audio)|SAVE|LOAD|STARTUP|unknown)|rror|xception" "$R/log.txt" || true

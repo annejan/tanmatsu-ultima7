@@ -29,7 +29,7 @@ common = arch + [opt, "-ffunction-sections", "-fdata-sections", "-w", "-D_GNU_SO
 std = os.environ.get("STD", "c++17")
 dirs = ["files", "files/zip", "files/sha1", "conf", "data", "shapes", "shapes/shapeinf", "imagewin", "pathfinder",
         "gamemgr", "flic", "usecode", "audio", "audio/midi_drivers", "gumps", "objs", "server", "tools", "headers", "."]
-cfg = ["-std=" + std, "-DHAVE_CONFIG_H"] + ["-I" + os.path.join(b, d) for d in dirs if os.path.isdir(os.path.join(b, d))]
+cfg = ["-std=" + std, "-DHAVE_CONFIG_H", "-DHAVE_STDIO_H", "-DEXULT_DATADIR=\"/sd/ultima7/data\""] + ["-I" + os.path.join(b, d) for d in dirs if os.path.isdir(os.path.join(b, d))]
 jobs = {}
 for d in dirs:
     p = os.path.join(b, d)
@@ -38,7 +38,7 @@ for d in dirs:
     for x in sorted(os.listdir(p)):
         if re.search(r"\.(cc|cpp|c)$", x):
             jobs[os.path.normpath(os.path.join(p, x))] = ("gcc" if x.endswith(".c") else "g++", cfg)
-bad = re.compile(r"/(server)/|/expack|regress|/mtest/|scout_hook|ALSA|CoreAudio|CoreMidi|FluidSynth|MT32Emu|Timidity|UnixSeq|Windows|scale_hq|scale_xbr|istring_test")
+bad = re.compile(r"/(server)/|/expack|regress|/mtest/|scout_hook|ALSA|CoreAudio|CoreMidi|FluidSynth|MT32Emu|Timidity|UnixSeq|Windows|scale_hq|scale_xbr|istring_test|xmain|browser_test|soundtest_main")
 n = f = 0
 fails = []
 objs = []
@@ -57,8 +57,10 @@ for p, (cc, keep) in sorted(jobs.items()):
     objs.append(o)
 print(f"files {n}, failed {len(fails)}: {' '.join(fails)}")
 print(subprocess.run([tc + "size", "-t"] + objs, capture_output=True, text=True).stdout.splitlines()[-1])
-subprocess.run([tc + "g++"] + arch + ["-nostartfiles", "-Wl,--gc-sections,-e,main,--unresolved-symbols=ignore-all,-Map=" + out + "/trial.map"]
-    + objs + ["-o", out + "/trial.elf"], stderr=open(out + "/link.err", "w"))
+lk = subprocess.run([tc + "g++"] + arch + ["-nostartfiles", "-Wl,--gc-sections,-e,main,--unresolved-symbols=ignore-all,-Map=" + out + "/trial.map"]
+    + objs + ["-o", out + "/trial.elf"], capture_output=True, text=True)
+if lk.returncode:
+    print("link:", *[l for l in lk.stderr.splitlines() if "note:" not in l][:5], sep="\n")
 s = subprocess.run([tc + "size", "-A", out + "/trial.elf"], capture_output=True, text=True).stdout
 tot = 0
 for l in s.splitlines():

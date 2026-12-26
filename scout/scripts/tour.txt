@@ -1,0 +1,175 @@
+hour 12
+tp 200 200 0
+wait 60
+tp 540 200 0
+wait 60
+tp 880 200 0
+wait 60
+tp 1220 200 0
+wait 60
+tp 1560 200 0
+wait 60
+tp 1900 200 0
+wait 60
+tp 2240 200 0
+wait 60
+tp 2580 200 0
+wait 60
+tp 2920 200 0
+wait 60
+mark row200
+tp 200 540 0
+wait 60
+tp 540 540 0
+wait 60
+tp 880 540 0
+wait 60
+tp 1220 540 0
+wait 60
+tp 1560 540 0
+wait 60
+tp 1900 540 0
+wait 60
+tp 2240 540 0
+wait 60
+tp 2580 540 0
+wait 60
+tp 2920 540 0
+wait 60
+mark row540
+tp 200 880 0
+wait 60
+tp 540 880 0
+wait 60
+tp 880 880 0
+wait 60
+tp 1220 880 0
+wait 60
+tp 1560 880 0
+wait 60
+tp 1900 880 0
+wait 60
+tp 2240 880 0
+wait 60
+tp 2580 880 0
+wait 60
+tp 2920 880 0
+wait 60
+mark row880
+tp 200 1220 0
+wait 60
+tp 540 1220 0
+wait 60
+tp 880 1220 0
+wait 60
+tp 1220 1220 0
+wait 60
+tp 1560 1220 0
+wait 60
+tp 1900 1220 0
+wait 60
+tp 2240 1220 0
+wait 60
+tp 2580 1220 0
+wait 60
+tp 2920 1220 0
+wait 60
+mark row1220
+tp 200 1560 0
+wait 60
+tp 540 1560 0
+wait 60
+tp 880 1560 0
+wait 60
+tp 1220 1560 0
+wait 60
+tp 1560 1560 0
+wait 60
+tp 1900 1560 0
+wait 60
+tp 2240 1560 0
+wait 60
+tp 2580 1560 0
+wait 60
+tp 2920 1560 0
+wait 60
+mark row1560
+tp 200 1900 0
+wait 60
+tp 540 1900 0
+wait 60
+tp 880 1900 0
+wait 60
+tp 1220 1900 0
+wait 60
+tp 1560 1900 0
+wait 60
+tp 1900 1900 0
+wait 60
+tp 2240 1900 0
+wait 60
+tp 2580 1900 0
+wait 60
+tp 2920 1900 0
+wait 60
+mark row1900
+tp 200 2240 0
+wait 60
+tp 540 2240 0
+wait 60
+tp 880 2240 0
+wait 60
+tp 1220 2240 0
+wait 60
+tp 1560 2240 0
+wait 60
+tp 1900 2240 0
+wait 60
+tp 2240 2240 0
+wait 60
+tp 2580 2240 0
+wait 60
+tp 2920 2240 0
+wait 60
+mark row2240
+tp 200 2580 0
+wait 60
+tp 540 2580 0
+wait 60
+tp 880 2580 0
+wait 60
+tp 1220 2580 0
+wait 60
+tp 1560 2580 0
+wait 60
+tp 1900 2580 0
+wait 60
+tp 2240 2580 0
+wait 60
+tp 2580 2580 0
+wait 60
+tp 2920 2580 0
+wait 60
+mark row2580
+tp 200 2920 0
+wait 60
+tp 540 2920 0
+wait 60
+tp 880 2920 0
+wait 60
+tp 1220 2920 0
+wait 60
+tp 1560 2920 0
+wait 60
+tp 1900 2920 0
+wait 60
+tp 2240 2920 0
+wait 60
+tp 2580 2920 0
+wait 60
+tp 2920 2920 0
+wait 60
+mark row2920
+save 3
+mark save3
+sites tour

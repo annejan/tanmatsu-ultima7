@@ -1,0 +1,33 @@
+# Black Gate: Trinsic, a walk, Britain by day, a tour, save, load
+wait 2000
+mark start
+walk -100 60 15000 125
+mark trinsic-walk
+shot trinsic-walk
+full 20
+mark trinsic-full
+save 1
+mark after-save1
+load 1
+mark after-load1
+hour 12
+tp 920 1130 0
+wait 5000
+mark britain-arrive
+shot britain1
+full 20
+mark britain-full
+walk 100 10 15000 125
+mark britain-walk-e
+shot britain2
+walk 10 100 15000 125
+mark britain-walk-s
+shot britain3
+walk -100 0 15000 62
+mark britain-run-w
+shot britain4
+save 2
+mark after-save2
+load 2
+mark after-load2
+sites britain

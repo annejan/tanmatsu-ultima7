@@ -1,0 +1,28 @@
+# Serpent Isle: the start on the beach, then Monitor, Fawn, Moonshade
+wait 3000
+mark start
+shot a
+full 20
+mark full
+walk 100 -60 10000 125
+mark walk
+shot b
+save 1
+load 1
+mark saved
+hour 12
+tp 900 2450 0
+wait 4000
+full 20
+shot c
+mark p1
+tp 2360 750 0
+wait 4000
+shot d
+full 20
+mark p2
+tp 1300 1750 0
+wait 4000
+shot e
+full 20
+mark p3

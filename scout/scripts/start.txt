@@ -1,0 +1,8 @@
+wait 3000
+shot start
+mark start3s
+full 20
+mark full
+wait 10000
+mark idle10s
+shot idle
