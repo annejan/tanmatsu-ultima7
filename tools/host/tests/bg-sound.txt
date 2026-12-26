@@ -1,0 +1,23 @@
+# args: --bg --nomenu
+# Music and speech of The Black Gate, alone and together.
+game
+wait 1000
+mark start
+music 15
+wait 6000
+mark music15
+music 9
+wait 6000
+mark music9
+music 12
+wait 6000
+mark music12
+music -1
+speech 1
+wait 4000
+mark speech
+music 20
+speech 2
+wait 4000
+mark both
+leave

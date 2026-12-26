@@ -29,7 +29,7 @@ folders = ["", "audio", "audio/midi_drivers", "conf", "files", "files/zip", "fli
            "imagewin", "objs", "pathfinder", "shapes", "shapes/shapeinf", "usecode"]
 inc = [f"-I{C}/port/engine_config", f"-I{C}/port/shim", f"-I{C}/port", f"-I{C}/port/flx", f"-I{C}/port/flx/data", f"-I{C}/port/flx/data/bg"]
 inc += [f"-I{TREE}/{f}" for f in folders] + [f"-I{TREE}/server", f"-I{TREE}/tools", "-I/usr/include/SDL2"]
-common = "-m32 -O2 -g -w -DNDEBUG -DHAVE_CONFIG_H -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DU7_SCRIPT -DSDL_MAIN_HANDLED"
+common = "-m32 -O2 -g -fno-omit-frame-pointer -w -DNDEBUG -DHAVE_CONFIG_H -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DU7_SCRIPT -DSDL_MAIN_HANDLED"
 cxx = f"{common} -std=c++17 " + " ".join(inc)
 engine = cxx + " -DSDL_PollEvent=u7_poll_event -DSDL_GetMouseState=u7_mouse_state"
 data = '-DEXULT_DATADIR=\\"' + os.path.join(ROOT, "host/flx") + '\\"'
@@ -44,7 +44,7 @@ objs = []
 
 
 def obj(source, flags, rule="cxx"):
-    o = "obj/" + os.path.relpath(source, ROOT).replace("/", "_").replace("host_pc_", "") + ".o"
+    o = "obj/" + os.path.relpath(source, ROOT).replace("/", "_") + ".o"
     lines.append(f"build {o}: {rule} {source}\n  flags = {flags}")
     objs.append(o)
 
@@ -57,6 +57,9 @@ for s in open(os.path.join(TREE, "sources.txt")).read().split():
 for s in ("u7_files.cc", "u7_imagewin.cc", "u7_no_ogg.cc", "u7_script.cc"):
     obj(os.path.join(C, "port", s), cxx)
 obj(os.path.join(ROOT, "tools/host/pc_sys.cc"), cxx)
+kit = f" -I{ROOT}/tools/host/shim -I{ROOT}/port-kit/components/tpk_audio/include"
+obj(os.path.join(ROOT, "tools/host/pc_audio.cc"), cxx + kit)
+obj(os.path.join(C, "port/sdl2_audio.c"), f"{common} -I{C}/port -I/usr/include/SDL2{kit}", "cc")
 libs = f"-L{ROOT}/host/lib32 -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lSDL2 -lz -lpthread"
 lines.append("build ultima7: link " + " ".join(objs) + f"\n  libs = {libs}")
 lines.append("default ultima7")

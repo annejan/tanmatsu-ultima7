@@ -19,6 +19,7 @@
 //   tp X Y Z                put the party somewhere else
 //   hour H                  set the clock
 //   sum                     a number for the ground and the things near the Avatar
+//   music N, speech N       play a track or a voice of the game
 //   full N                  draw the whole picture N times, and measure it
 //   save N, load N          a saved game, measured
 //   shot NAME               write the picture as NAME.ppm
@@ -29,6 +30,7 @@
 
 #ifdef U7_SCRIPT
 
+#	include "Audio.h"
 #	include "actors.h"
 #	include "conversation.h"
 #	include "gameclk.h"
@@ -115,6 +117,11 @@ namespace {
 			   f.opens - before.opens, f.failed - before.failed, f.known - before.known, f.reads - before.reads,
 			   f.bytes - before.bytes, f.hits - before.hits, f.writes - before.writes);
 		before = f;
+		const u7_sound_stats_t a = u7_sound_take_stats();
+		if (a.frames) {
+			const double secs = a.frames / 44100.0;
+			u7_log("  sound: %.1f s, cost a second %.2f, dearest block %.3f, peak %d", secs, a.cost / secs, a.longest, a.peak);
+		}
 		loops  = 0;
 		since  = SDL_GetTicks();
 		mark_cost = last = u7_cost();
@@ -318,6 +325,16 @@ namespace {
 			gwin->get_clock()->set_palette();
 		} else if (cmd == "sum") {
 			sum();
+		} else if (cmd == "music") {
+			sscanf(r, "%d", &a);
+			const double v = u7_cost();
+			const bool ok = Audio::get_ptr()->start_music(a, false);
+			u7_log("SCRIPT %d: music %d %s, cost %.1f", line_number, a, ok ? "OK" : "FAILED", u7_cost() - v);
+		} else if (cmd == "speech") {
+			sscanf(r, "%d", &a);
+			const double v = u7_cost();
+			const bool ok = Audio::get_ptr()->start_speech(a);
+			u7_log("SCRIPT %d: speech %d %s, cost %.1f", line_number, a, ok ? "OK" : "FAILED", u7_cost() - v);
 		} else if (cmd == "full") {
 			sscanf(r, "%d", &a);
 			for (int i = 0; i < a; i++) {

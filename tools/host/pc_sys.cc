@@ -9,9 +9,12 @@
 #include "u7_sys.h"
 
 #include <linux/perf_event.h>
+#include <signal.h>
 #include <malloc.h>
 #include <sys/ioctl.h>
 #include <sys/syscall.h>
+#include <sys/time.h>
+#include <ucontext.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -21,6 +24,7 @@
 #include <cstring>
 
 extern int u7_engine_main(int argc, char* argv[]);
+static void prof_write();
 
 static std::atomic<long> heap_now{0}, heap_peak{0};
 static unsigned long long pictures, pixels, palettes;
@@ -126,9 +130,65 @@ void* u7_card_buffer(size_t size) {
 }
 
 void u7_leave(void) {
+	if (getenv("U7_PROFILE")) {
+		prof_write();
+	}
 	u7_log("PICTURES %llu, %llu with a new palette, %llu pixels each", pictures, palettes, pictures ? pixels / pictures : 0);
 	_exit(0);
 }
+}
+
+// U7_PROFILE=<file>: where the time goes, a stack each millisecond of work
+// (tools/host/profile.py reads it).
+static void* samples[60000][14];
+static int   nsamples;
+
+// Follows the frame pointers (-fno-omit-frame-pointer in build.py): glibc's
+// backtrace() crashes in a signal here.
+static void on_prof(int, siginfo_t*, void* context) {
+	if (nsamples < 60000) {
+		const auto* r  = static_cast<ucontext_t*>(context)->uc_mcontext.gregs;
+		void**      to = samples[nsamples++];
+		*to++          = reinterpret_cast<void*>(r[REG_EIP]);
+		const auto low = static_cast<uintptr_t>(r[REG_ESP]);
+		auto       fp  = static_cast<uintptr_t>(r[REG_EBP]);
+		for (int i = 1; i < 14 && fp >= low && fp < low + 1000000 && !(fp & 3); i++) {
+			const auto* f = reinterpret_cast<uintptr_t*>(fp);
+			if (f[1] < 0x1000) {
+				break;
+			}
+			*to++ = reinterpret_cast<void*>(f[1]);
+			if (f[0] <= fp) {
+				break;
+			}
+			fp = f[0];
+		}
+	}
+}
+
+static void prof_write() {
+	const itimerval off{};
+	setitimer(ITIMER_PROF, &off, nullptr);
+	FILE* f = fopen(getenv("U7_PROFILE"), "w");
+	for (int i = 0; f && i < nsamples; i++) {
+		for (void* p : samples[i]) {
+			fprintf(f, "%p ", p);
+		}
+		fprintf(f, "\n");
+	}
+	if (f) {
+		fclose(f);
+	}
+}
+
+static void prof_start() {
+	struct sigaction a{};
+	a.sa_sigaction = on_prof;
+	a.sa_flags     = SA_SIGINFO | SA_RESTART;
+	sigaction(SIGPROF, &a, nullptr);
+	itimerval t{};
+	t.it_interval.tv_usec = t.it_value.tv_usec = 1000;
+	setitimer(ITIMER_PROF, &t, nullptr);
 }
 
 int main(int argc, char* argv[]) {
@@ -138,6 +198,9 @@ int main(int argc, char* argv[]) {
 	if (s && !u7_script_open(s, o ? o : ".")) {
 		u7_log("No script %s", s);
 		return 1;
+	}
+	if (getenv("U7_PROFILE")) {
+		prof_start();
 	}
 	return u7_engine_main(argc, argv);
 }

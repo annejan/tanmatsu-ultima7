@@ -79,7 +79,7 @@ def run(script):
     text = open(log, errors="replace").read()
     bad = re.findall(r"^.*(?:FAILED|unknown command|xception|terminate called).*$", text, re.M)
     ok = code == 0 and not bad and "MARK leave" in text
-    keep = re.findall(r"^(?:MARK|SUM|  (?:tick|paint|show|full|files|answer)|SCRIPT|save|load|PICTURES).*$", text, re.M)
+    keep = re.findall(r"^(?:MARK|SUM|  (?:tick|paint|show|full|files|sound|answer)|SCRIPT|save|load|PICTURES).*$", text, re.M)
     return f"{'PASS' if ok else 'FAIL'} {name} ({code}, {time.time() - start:.0f} s, {log})\n" + "\n".join(
         "    " + x for x in (keep if ok else keep + bad)), ok
 

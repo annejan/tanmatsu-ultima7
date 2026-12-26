@@ -25,7 +25,7 @@ static const char u7_first_config[] = R"XML(<config>
   <disable_fades>no</disable_fades>
  </video>
  <audio>
-  <enabled>no</enabled><sample_rate>22050</sample_rate><stereo>yes</stereo>
+  <enabled>yes</enabled><sample_rate>22050</sample_rate><stereo>yes</stereo>
   <midi><enabled>yes</enabled><driver>FMOpl</driver><use_oggs>no</use_oggs></midi>
   <effects><enabled>no</enabled></effects>
   <speech><enabled>yes</enabled></speech>

@@ -306,6 +306,7 @@ namespace
             }
             tpk_crashlog_pause( true );
             tpk_sdlog_flush();
+            u7_sound_stop();
             sdl2_video_stop();
             sdl2_events_stop();
             showError( errorText ); // waits for a key and goes to the launcher
@@ -354,7 +355,8 @@ extern "C" void sdl2_tanmatsu_quit( void )
     tpk_profiler_stop( U7_GAME_DIR "/ultima7-profile.bin" );
 #endif
     // Nothing may keep running that could hold the badge on a blank screen:
-    // the last picture, USB.
+    // the sound, the last picture, USB.
+    u7_sound_stop();
     sdl2_video_stop();
     sdl2_events_stop();
     if ( badge_hid_deinit() == ESP_OK ) {

@@ -43,6 +43,18 @@ void* u7_card_buffer(size_t size);
 /// Leave the program (the scripted run is over).
 void u7_leave(void);
 
+/// The sound since the last call: codec frames made, what they cost (as
+/// u7_cost()), the dearest block of 512 frames, and the loudest sample.
+typedef struct {
+	unsigned frames;
+	double   cost, longest;
+	int      peak;
+} u7_sound_stats_t;
+u7_sound_stats_t u7_sound_take_stats(void);
+
+/// Before the way to the launcher: no more sound (port/sdl2_audio.c).
+void u7_sound_stop(void);
+
 #ifdef __cplusplus
 }
 #endif
