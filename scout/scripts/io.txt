@@ -1,0 +1,7 @@
+wait 1000
+hour 12
+tp 1005 1252 0
+wait 1000
+walk 100 0 8000 62
+save 5
+load 5

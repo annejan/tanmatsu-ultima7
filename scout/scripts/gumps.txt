@@ -1,0 +1,6 @@
+wait 1000
+key i
+wait 1000
+key s
+wait 300
+shot g1
