@@ -124,7 +124,8 @@ in both).
 Core 1 does not read the map. The engine's objects, its shape cache and its file streams have no locks, and the
 main loop can give the time.
 
-App (in the evening, with all patches): debug 2,353,584 bytes, release 2,168,784, release with the script 2,183,488; limit 3,276,800.
+App (27 December, with `9a-error`): debug 2,357,200 bytes, release 2,172,448, release with the script 2,187,120; limit 3,276,800.
+A fresh clone with its submodules from their public addresses builds the release with the steps of the workflow.
 
 ## Tested on the PC, by script, screenshots looked at
 Both games: start, walk, a conversation with chosen answers to its end, save, load. The Black Gate also: title, menu, a
