@@ -16,7 +16,7 @@ and loads. See "Not tried yet" below.
 - Both games on the whole 800x480 screen, with music and speech. No sound
   effects yet.
 - The built-in keyboard alone is enough; a USB mouse works too.
-- A start takes 15 to 25 seconds, a save one or two, a load up to four.
+- A start takes 15 to 30 seconds, a save one or two, a load up to four.
 
 ## Install
 
@@ -81,6 +81,8 @@ inventory, `c` combat, `s` save and load.
 
 ## Good to know
 
+- The first menu asks which game you want. The red cross next to a name says
+  that there are no sound effects; the game works.
 - The intro film comes first; `Esc` skips it. The Black Gate and Serpent Isle
   then begin with a scene in which you cannot walk. That is the game, not a
   hang.

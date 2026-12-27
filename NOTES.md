@@ -234,7 +234,7 @@ Seven runs, no crash that was not asked for. Sources: `host/slot2/*/log.txt` (no
   not be saved. It goes back to the launcher after 120 s without a key, 20 s in the debug build. The way it describes was
   followed by script on the PC, from the menu to the loaded game. Found on the way: an exception with `errno` 0 ended the app as if all were well,
   and one that is not Exult's own (no memory) ended without a save. Both now save and show the screen. The screen itself is
-  badge code (`main/main.c`) and was not run.
+  badge code (`main/main.c`); see the third badge slot.
 - **Reading ahead**: `U7CHUNKS` (1.5 MB) and the 144 `U7IFIX` files (0.5 MB) are in memory like `SHAPES.VGA`. Card reads in the
   walk in Trinsic: 2, for the music, where it was 28; in reading ahead none, in both games. Cost: 2 MB of memory, so
   about 6 MB should be the least free (8.0 measured before). `SHAPES.VGA` is still given back below 4 MB.
@@ -243,15 +243,35 @@ Seven runs, no crash that was not asked for. Sources: `host/slot2/*/log.txt` (no
 - Exult's Android package 1.12.1 (SourceForge) has the three data files, byte for byte those that `tools/make_flx.sh` makes.
   README sends the player there. `innoextract` cannot open the Windows installer.
 
+## Third badge slot (2026-12-27, f294fe5)
+Debug build, `bg-walk` and the emergency save; then the plain release build once.
+
+| | Second slot | Now |
+|---|---|---|
+| One bit of reading ahead, dearest | 102 ms | 12 ms |
+| Card reads in the Trinsic walk, by the game's thread | 28 | 2 (music) |
+| Longest turn while walking, Trinsic, Britain | 94, 56 ms | 79, 96 ms |
+| A jump to Britain | 3.3 s | 2.6 s |
+| Start with a new game, with the last game | 22.1, 25.0 s | 25.4, 28.1 s |
+| Save, load | 1.3, 1.6 s | 1.3, 1.6 s |
+| Least free PSRAM | 8.0 MB | 6.3 MB |
+
+- The start is 3 s longer: the files that are kept share the card with it (`SHAPES.VGA` took 10.8 s, 3.6 s before).
+- The longest turns are no card reads now. The one of 96 ms in Britain was not looked into; people who look for a way is a guess.
+- The error screen came, stayed about 20 s and went to the launcher with nobody there. In the release build the time is 120 s; that was not waited for.
+- Pictures of the panel without a camera: over JTAG, `halt`, the BSP's `mipi_dpi_panel`, its `cur_fb_index` and `fbs`, `dump_image`, `resume` (768,000
+  bytes in about 10 s). The release build's first menu is on the panel, upright and in the right colours, as in the PC build. Music at -36 dBFS.
+- One run was lost: `badgelink fs mkdir` timed out, the upload after it failed, and the app sat in its menu.
+
 ## Before a publication
 - History: no home folder of a user, no session line, no mail address except in the commits' author, no game file, no file
   over 58 KB. Older commits name a folder `~/scout-data` in SCOUT.md and NOTES.md; the current ones do not.
 - Not tried by hand: the list in README.md, "Not tried yet".
 
 ## Next
-1. A short badge run of these changes: longest turn, least free PSRAM, the error screen and its time limit.
-2. The owner's play test: keys, mouse, typing a name, talk, volume.
-3. The owner's decision about the three data files.
+1. The owner's play test: keys, mouse, typing a name, talk, volume.
+2. The owner's decision about the three data files.
+3. The turn of 96 ms in Britain; the 3 s that the start got longer.
 
 ## Lessons for the skill
 - Exult 1.12.1 (Ultima VII, both parts) is a go on paper: 32-bit heap 6.3 MB at the start, 14.7 MB peak in Britain, 1.71 MB of RV32 code without scalers, a 400x240 redraw 0.9 M host instructions. Source: SCOUT.md. Badge: no. Belongs: choosing.md, "Worked examples".
@@ -294,3 +314,6 @@ Seven runs, no crash that was not asked for. Sources: `host/slot2/*/log.txt` (no
 - Let the PC build take the badge's paths through the code (one case of file names, no folder `patch`), or a fault in them waits for the badge. Source: tools/host/build.py. Badge: no. Belongs: diagnostics.md, tests on the host.
 - An error screen should say what was saved and how to get it back, and go to the launcher by itself. An engine's error code can be 0. Source: patches/9a-error.patch, main/main.c. Badge: no. Belongs: port kit, the fatal screen.
 - When an engine's own data may not be in the app, look in its Android package: a zip that any player can open. Source: README.md. Badge: no. Belongs: releasing.
+- The panel's own picture over JTAG, in any build, with the camera dark: read `mipi_dpi_panel` (symbol of the BSP) from the ELF, take `cur_fb_index` and `fbs[]` of `esp_lcd_dpi_panel_t` (offsets from GDB), `dump_image` 768,000 bytes, turn it 90 degrees. The app goes on after `resume`. Source: third slot. Badge: yes. Belongs: unattended.md.
+- Look at the size of an uploaded test script on the card before the start: a failed upload costs a run and a `badge_recover`. Source: third slot. Badge: yes. Belongs: unattended.md.
+- Files read on the other core while the game starts make the start longer, as there is one card: 2 MB more cost 3 s. Source: third slot. Badge: yes. Belongs: storage-memory.md.

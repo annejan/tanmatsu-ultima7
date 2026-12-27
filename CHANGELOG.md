@@ -9,7 +9,7 @@ The README says where to get them and where they go.
 
 - Both games in 400x240, doubled to fill the screen, with music (Exult's OPL synthesizer) and speech.
 - The built-in keyboard with a pointer, or a USB mouse.
-- A start takes 15 to 25 seconds, a save one or two, a load up to four. Measured on the badge.
+- A start takes 15 to 30 seconds, a save one or two, a load up to four. Measured on the badge.
 - A power cut during a save leaves the older or the newer game, whole. Tested on a PC.
 - When the engine stops with an error, the game is saved as "Crash Save" and the screen says how to load it.
 
