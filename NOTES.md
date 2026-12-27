@@ -269,7 +269,7 @@ Debug build, `bg-walk` and the emergency save; then the plain release build once
 - Not tried by hand: the list in README.md, "Not tried yet".
 
 ## Next
-1. The owner's play test: keys, mouse, typing a name, talk, volume.
+1. Done on 2026-12-27: the owner played it with a USB mouse; sound, picture and mouse are great, in their words. Left: the badge's keys alone, typing a name.
 2. The owner's decision about the three data files.
 3. The turn of 96 ms in Britain; the 3 s that the start got longer.
 

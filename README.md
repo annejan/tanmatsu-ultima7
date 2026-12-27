@@ -7,9 +7,9 @@ Gate and Ultima VII Part Two: Serpent Isle, on the
 You need your own copy of one of the games. The app and this repository
 contain no game data.
 
-**Status: first version, not yet played by hand on the badge.** Scripts have
-played both games on it: the start, walks through towns, a conversation, saves
-and loads. See "Not tried yet" below.
+**Status: first version.** Played by hand on the badge with a USB mouse, with
+sound. Scripts have played both games on it: the start, walks through towns, a
+conversation, saves and loads. See "Not tried yet" below.
 
 ## What you get
 
@@ -92,8 +92,7 @@ inventory, `c` combat, `s` save and load.
 
 Nobody has done these by hand on the badge:
 
-- playing at all: the keys, the pointer, a USB mouse, typing a name;
-- hearing how music and speech sound (a microphone heard music);
+- playing with the badge's keys alone, and typing a name;
 - a fight with a real enemy, spells, dungeons, a full party, the end of either
   game;
 - playing for hours: the longest run was under four minutes.

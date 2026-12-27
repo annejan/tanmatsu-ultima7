@@ -15,5 +15,5 @@ The README says where to get them and where they go.
 
 Not in this version: sound effects, Ogg music, Exult Studio.
 
-Scripts have played this version, not people. Not tried by hand on the badge: the keys, the pointer and a USB mouse, typing a
-name, the sound by ear, a fight, spells, dungeons, a full party, the end of either game, and play for hours.
+Played by hand on the badge with a USB mouse, with sound; the longer tests were done by scripts. Not tried by hand: the
+badge's keys alone, typing a name, a fight, spells, dungeons, a full party, the end of either game, and play for hours.
