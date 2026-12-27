@@ -75,6 +75,7 @@ namespace {
 		int         fd   = -1;
 		off         size = 0;
 		unsigned    used = 0;    // clock value of the last read
+		uint8_t*    whole = nullptr;    // all of it, if it is kept in memory
 	};
 
 	std::vector<std::unique_ptr<File>> files;    // the index is the file's number
@@ -238,98 +239,183 @@ namespace {
 		return memory + static_cast<size_t>(s) * BLOCK;
 	}
 
-	// ---- the pictures of all things ----
+	// ---- what is kept in memory whole ----
 
-	// SHAPES.VGA of the game that is played (7 to 9 MB) is read from its first
-	// to its last byte by a thread on the other core while the game starts.
-	// What is there already needs no card, and no lock. Without this a step
-	// into a new part of the map read up to 16 pieces of it, all over the
-	// file, in one turn of the main loop.
-	struct {
+	// Two files of the game that is played are read from the first to the last
+	// byte by a thread each on the other core, while the game starts: the
+	// ground (U7CHUNKS, 1.5 MB) and the pictures of all things (SHAPES.VGA, 7
+	// to 9 MB). What is there already needs no card, and no lock. Without this
+	// a step into a new part of the map read up to 16 pieces of them, all over
+	// the files, in one turn of the main loop.
+	struct Kept {
+		const char*      name;
 		std::atomic<int> file{-1};
 		std::atomic<int> blocks{0};    // so many are there
 		uint8_t*         bytes = nullptr;
 		std::string      path;
 		off              size = 0;
-	} pictures;
 
-	void read_pictures(void*) {
-		constexpr int PIECE = 8;    // blocks
-		const double  from  = u7_cost();
-		const int     fd    = open(pictures.path.c_str(), O_RDONLY);
-		auto*         piece = static_cast<uint8_t*>(u7_card_buffer(static_cast<size_t>(PIECE) * BLOCK));
-		off           at    = 0;
-		while (fd >= 0 && piece && at < pictures.size) {
-			const auto n = read(fd, piece, static_cast<size_t>(PIECE) * BLOCK);
-			if (n <= 0 || (n % BLOCK != 0 && at + n < pictures.size)) {
+		explicit Kept(const char* n) : name(n) {}
+
+		bool whole() const {
+			return blocks.load(std::memory_order_acquire) == static_cast<int>((size + BLOCK - 1) / BLOCK);
+		}
+	};
+
+	Kept kept[] = {Kept("shapes.vga"), Kept("u7chunks")};    // the first is given back first
+
+	constexpr size_t PIECE = 8 * BLOCK;    // one read of the card
+
+	// The 144 small files with the fixed things of each part of the map (0.5
+	// MB) come after the ground: to open one takes the card longer than to read it.
+	void read_fixed_things(const std::string& ground, uint8_t* piece) {
+		const std::string folder = ground.substr(0, ground.rfind('/') + 1);
+		const bool        upper  = ground[folder.size()] == 'U';
+		size_t            sum    = 0;
+		int               count  = 0;
+		for (int i = 0; i < 144 && !u7_memory_low(); i++) {
+			char name[16];
+			snprintf(name, sizeof(name), upper ? "U7IFIX%02X" : "u7ifix%02x", i);
+			const std::string path = folder + name;
+			const int         fd   = open(path.c_str(), O_RDONLY);
+			struct stat       st;
+			if (fd < 0) {
+				continue;
+			}
+			uint8_t* bytes = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) ? static_cast<uint8_t*>(malloc(st.st_size + 1)) : nullptr;
+			off      at    = 0;
+			while (bytes && at < st.st_size) {
+				const auto n = read(fd, piece, PIECE);
+				if (n <= 0 || at + n > st.st_size) {
+					break;
+				}
+				memcpy(bytes + at, piece, n);
+				at += n;
+			}
+			close(fd);
+			if (!bytes || at != st.st_size) {
+				free(bytes);
+				continue;    // read as any other file
+			}
+			const std::lock_guard<std::mutex> hold(lock);
+			File*                             f = nullptr;
+			for (auto& g : files) {
+				if (g->path == path) {
+					f = g.get();
+				}
+			}
+			if (!f) {
+				files.push_back(std::make_unique<File>());
+				f       = files.back().get();
+				f->path = path;
+				f->size = st.st_size;
+			}
+			f->whole = bytes;
+			sum += at;
+			count++;
+		}
+		u7_log("%d small files, %u bytes in memory", count, static_cast<unsigned>(sum));
+	}
+
+	void read_kept(void* arg) {
+		Kept&        k     = *static_cast<Kept*>(arg);
+		const double from  = u7_cost();
+		const int    fd    = open(k.path.c_str(), O_RDONLY);
+		auto*        piece = static_cast<uint8_t*>(u7_card_buffer(PIECE));
+		off          at    = 0;
+		while (fd >= 0 && piece && at < k.size) {
+			const auto n = read(fd, piece, PIECE);
+			if (n <= 0 || (n % BLOCK != 0 && at + n < k.size)) {
 				break;    // the rest is read as before
 			}
-			memcpy(pictures.bytes + at, piece, n);
+			memcpy(k.bytes + at, piece, n);
 			at += n;
-			pictures.blocks.store(static_cast<int>((at + BLOCK - 1) / BLOCK), std::memory_order_release);
+			k.blocks.store(static_cast<int>((at + BLOCK - 1) / BLOCK), std::memory_order_release);
 		}
 		if (fd >= 0) {
 			close(fd);
 		}
+		u7_log("%s: %u of %u bytes in memory, cost %.1f", k.path.c_str(), static_cast<unsigned>(at),
+			   static_cast<unsigned>(k.size), u7_cost() - from);
+		if (piece && &k == &kept[1]) {
+			read_fixed_things(k.path, piece);
+		}
 		free(piece);
-		u7_log("%s: %u of %u bytes in memory, cost %.1f", pictures.path.c_str(), static_cast<unsigned>(at),
-			   static_cast<unsigned>(pictures.size), u7_cost() - from);
 	}
 
-	void start_pictures(int number, const File& f) {
-		pictures.bytes = static_cast<uint8_t*>(u7_spare_memory(static_cast<size_t>(f.size)));
-		pictures.path  = f.path;
-		pictures.size  = f.size;
-		if (!pictures.bytes) {
-			u7_log("No memory to keep %s", f.path.c_str());
+	// Not the other game's SHAPES.VGA, which The Black Gate opens for the
+	// pictures of people.
+	void keep_if_wanted(int number, const File& f) {
+		for (Kept& k : kept) {
+			const size_t n = strlen(k.name);
+			if (k.bytes || f.path.size() < n || strcasecmp(f.path.c_str() + f.path.size() - n, k.name) != 0
+				|| strcasecmp(f.path.c_str(), get_system_path(std::string("<STATIC>/") + k.name).c_str()) != 0) {
+				continue;
+			}
+			k.bytes = static_cast<uint8_t*>(u7_spare_memory(static_cast<size_t>(f.size)));
+			k.path  = f.path;
+			k.size  = f.size;
+			if (!k.bytes) {
+				u7_log("No memory to keep %s", f.path.c_str());
+				return;
+			}
+			k.file = number;
+			if (!u7_run_beside(read_kept, &k)) {
+				u7_log("No thread to read %s", f.path.c_str());
+			}
+		}
+	}
+
+	// The game needs the memory more: back to reading from the card, one file
+	// at a time. Only the game's own thread reads these two, so nobody else is
+	// in there.
+	void give_back_if_low() {
+		static int calls = 0;
+		if (++calls % 16 != 0) {
 			return;
 		}
-		pictures.file = number;
-		if (!u7_run_beside(read_pictures, nullptr)) {
-			u7_log("No thread to read %s", f.path.c_str());
-		}
-	}
-
-	// "<STATIC>/shapes.vga", not the other game's, which The Black Gate opens
-	// for the pictures of people.
-	bool is_pictures(const std::string& path) {
-		if (pictures.bytes || path.size() < 10 || strcasecmp(path.c_str() + path.size() - 10, "shapes.vga") != 0) {
-			return false;
-		}
-		const std::string own = get_system_path("<STATIC>/shapes.vga");
-		return strcasecmp(path.c_str(), own.c_str()) == 0;
-	}
-
-	// The game needs the memory more: back to reading from the card. Only the
-	// game's own thread reads these pictures, so nobody else is in there.
-	void drop_pictures_if_low() {
-		static int calls = 0;
-		if (++calls % 16 == 0 && pictures.blocks.load(std::memory_order_acquire) == static_cast<int>((pictures.size + BLOCK - 1) / BLOCK)
-			&& u7_memory_low()) {
-			pictures.file = -1;
-			free(pictures.bytes);    // `bytes` stays set: once is enough
-			u7_log("Little memory left: %s is read from the card again", pictures.path.c_str());
+		for (Kept& k : kept) {
+			if (k.file >= 0 && k.whole()) {
+				if (u7_memory_low()) {
+					k.file = -1;
+					free(k.bytes);    // `bytes` stays set: once is enough
+					u7_log("Little memory left: %s is read from the card again", k.path.c_str());
+				}
+				return;
+			}
 		}
 	}
 
 	size_t cached_read(int number, off pos, char* to, size_t n) {
 		size_t done = 0;
-		if (number == pictures.file) {
-			drop_pictures_if_low();
-		}
-		if (number == pictures.file) {
-			const off end = std::min(pictures.size, static_cast<off>(pictures.blocks.load(std::memory_order_acquire)) * BLOCK);
+		for (Kept& k : kept) {
+			if (number != k.file) {
+				continue;
+			}
+			give_back_if_low();
+			if (number != k.file) {
+				break;
+			}
+			const off end = std::min(k.size, static_cast<off>(k.blocks.load(std::memory_order_acquire)) * BLOCK);
 			if (pos < end) {
 				done = std::min<size_t>(n, static_cast<size_t>(end - pos));
-				memcpy(to, pictures.bytes + pos, done);
+				memcpy(to, k.bytes + pos, done);
 				pos += done;
 				if (done == n) {
 					return n;
 				}
 			}
+			break;
 		}
 		const std::lock_guard<std::mutex> hold(lock);
 		const off                         size = files[number]->size;
+		if (const uint8_t* whole = files[number]->whole) {
+			if (pos < size) {
+				done = std::min<size_t>(n, static_cast<size_t>(size - pos));
+				memcpy(to, whole + pos, done);
+			}
+			return done;
+		}
 		while (done < n && pos < size) {
 			const int      block = static_cast<int>(pos / BLOCK);
 			const int      in    = static_cast<int>(pos % BLOCK);
@@ -964,9 +1050,7 @@ namespace {
 			f->size = st.st_size;
 			number  = static_cast<int>(files.size());
 			files.push_back(std::move(f));
-			if (is_pictures(path)) {
-				start_pictures(number, *files[number]);
-			}
+			keep_if_wanted(number, *files[number]);
 		}
 		return std::make_unique<Owner<std::istream, Cached_reader>>(std::make_unique<Cached_reader>(number));
 	}
@@ -1048,6 +1132,13 @@ bool u7_file_exists(const std::string& path) {
 			return false;
 		}
 	}
+	// Exult asks for each file in <PATCH> first, a folder that few have. The
+	// folder itself is asked for once.
+	const std::string folder = folder_of(path);
+	if (fixed && path.back() != '/' && folder.size() > 6 && strcasecmp(folder.c_str() + folder.size() - 6, "/patch") == 0
+		&& !u7_file_exists(folder + "/")) {
+		return false;
+	}
 	// A folder's name can end in "/", which FAT's stat() does not take.
 	std::string name = path;
 	while (name.size() > 1 && name.back() == '/') {
@@ -1086,6 +1177,15 @@ bool u7_file_write_failed() {
 	const bool failed_before = write_failed;
 	write_failed             = false;
 	return failed_before;
+}
+
+void u7_files_give_back() {
+	for (Kept& k : kept) {
+		if (k.file >= 0 && k.whole()) {
+			k.file = -1;
+			free(k.bytes);
+		}
+	}
 }
 
 void u7_files_recover(const char* folder) {

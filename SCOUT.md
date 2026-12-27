@@ -152,7 +152,7 @@ again at each save: many small writes on FAT, not measured.
   and two unused ones, whose licences are to be listed at the start of a port. The port kit (MIT, BSD) and
   tanmatsu-homm2's SDL 2 layer (MIT) can go in, and so can ESP-IDF (Apache-2.0, by way of GPL-3).
 - The games are sold on GOG. Players bring their own `STATIC` folders; `exult.flx`, `exult_bg.flx` and
-  `exult_si.flx` are Exult's own files and may come with the app.
+  `exult_si.flx` are given out by Exult. (Later: they also have parts of the games in them and do not come with the app; see NOTES.md.)
 
 ## Nearest sibling
 
@@ -173,7 +173,7 @@ core: tanmatsu-picodrive's or tanmatsu-openttd's music notes. No Ultima VII engi
 6. Sound on core 1: OPL, speech, then the effects question. Pointer, keys, USB mouse.
 7. Serpent Isle, saves, a human plays an hour in each game.
 
-The data for the card is staged in `~/scout-data/sdcard/ultima7/` (411 files, 53.7 MB, with a manifest).
+The data for the card is staged in a folder outside the repository (411 files, 53.7 MB, with a manifest).
 
 ## Risks, largest first
 

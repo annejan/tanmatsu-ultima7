@@ -167,6 +167,10 @@ bool u7_run_beside(void (*work)(void*), void* arg) {
 	return true;
 }
 
+void u7_error_text(const char* text) {
+	u7_log("ERROR SCREEN: %s", text);
+}
+
 void u7_leave(void) {
 	if (getenv("U7_PROFILE")) {
 		prof_write();

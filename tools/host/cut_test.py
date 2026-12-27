@@ -101,6 +101,9 @@ for name, before in (("over", "base"), ("first", None)):
             print(text, flush=True)
 
 ok, log, folder = run("crash", [f"tp {B} 0", "wait 300", "crash"], "base")
+said = 'saved as "Crash Save"' in log  # the error screen tells the player
+bad += not said
+print(f"{'PASS' if said else 'FAIL'} the error screen says where the game is saved")
 saves = sorted(os.path.basename(x) for x in glob.glob(folder + "/ultima7/*/*.sav"))
 ok, log, _ = run("crash-after", [f"here {A}", "load 0", f"here {B}", "load 1", f"here {A}"], "crash")
 bad += not ok

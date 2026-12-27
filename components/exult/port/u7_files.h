@@ -26,6 +26,9 @@ bool u7_game_keep();
 /// Did a file not get on the card since the last call?
 bool u7_file_write_failed();
 
+/// The game is about to end: the files that are kept whole in memory go.
+void u7_files_give_back();
+
 /// Repair what a power cut left in this folder.
 void u7_files_recover(const char* folder);
 

@@ -89,7 +89,15 @@ static void show_screen(const char* message, const char* footer) {
     }
 }
 
-// Shows a message until a key goes down, then returns to the launcher.
+// How long an error stays on the screen when nobody presses a key.
+#ifdef U7_RELEASE
+#define FATAL_SECONDS 120
+#else
+#define FATAL_SECONDS 20  // a test with nobody at the badge
+#endif
+
+// Shows a message until a key goes down or the time is over, then returns to
+// the launcher.
 static void fatal_message(const char* message) {
     ESP_LOGE(TAG, "%s", message);
     tpk_sdlog_flush();
@@ -101,7 +109,10 @@ static void fatal_message(const char* message) {
         vTaskDelay(pdMS_TO_TICKS(500));
         xQueueReset(queue);
         bsp_input_event_t event;
-        while (xQueueReceive(queue, &event, portMAX_DELAY) == pdTRUE) {
+        const TickType_t  start = xTaskGetTickCount();
+        const TickType_t  limit = pdMS_TO_TICKS(FATAL_SECONDS * 1000);
+        TickType_t        gone;
+        while ((gone = xTaskGetTickCount() - start) < limit && xQueueReceive(queue, &event, limit - gone) == pdTRUE) {
             if (event.type == INPUT_EVENT_TYPE_SCANCODE &&
                 (event.args_scancode.scancode & BSP_INPUT_SCANCODE_RELEASE_MODIFIER) == 0) {
                 break;
@@ -193,8 +204,9 @@ void app_main(void) {
     if (!exists(U7_GAME_DIR "/data/exult.flx") || !exists(U7_GAME_DIR "/data/exult_bg.flx") ||
         !exists(U7_GAME_DIR "/data/exult_si.flx")) {
         fatal_message("A file of Exult is missing from " U7_FOLDER "/data:\nexult.flx, exult_bg.flx or exult_si.flx.\n\n"
-                      "They come with this app, not with the game.\n"
-                      "Install the app again from the app repository.");
+                      "They are files of Exult 1.12.1, and are not in\n"
+                      "this app. The README of the app says where to\n"
+                      "get them: github.com/annejan/tanmatsu-ultima7");
         return;
     }
 

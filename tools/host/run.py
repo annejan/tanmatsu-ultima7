@@ -52,7 +52,10 @@ def run(script):
             for n in ("static", "STATIC"):
                 s = os.path.join(ROOT, target, n)
                 if os.path.isdir(s) and not os.path.lexists(os.path.join(path, "static")):
-                    os.symlink(os.path.realpath(s), os.path.join(path, "static"))
+                    # The engine asks in lower case only, as on the card.
+                    os.makedirs(os.path.join(path, "static"))
+                    for x in os.listdir(s):
+                        os.symlink(os.path.realpath(os.path.join(s, x)), os.path.join(path, "static", x.lower()))
     text = open(os.path.join(ROOT, "components/exult/port/u7_first_config.h")).read()
     text = re.search(r'R"XML\((.*)\)XML"', text, re.S).group(1).replace("%s", home)
     first = open(script).readline()

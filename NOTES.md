@@ -228,11 +228,29 @@ Seven runs, no crash that was not asked for. Sources: `host/slot2/*/log.txt` (no
 - The plain release build was started once with the player's settings: music at -36 to -43 dBFS against -60 of the quiet
   room. Its picture was not seen: the camera was in the dark.
 
+## After the second slot (PC only)
+- **Error screen** (`9a-error`): says what went wrong, that the game was saved as "Crash Save", and how to load it; or that it could
+  not be saved. It goes back to the launcher after 120 s without a key, 20 s in the debug build. The way it describes was
+  followed by script on the PC, from the menu to the loaded game. Found on the way: an exception with `errno` 0 ended the app as if all were well,
+  and one that is not Exult's own (no memory) ended without a save. Both now save and show the screen. The screen itself is
+  badge code (`main/main.c`) and was not run.
+- **Reading ahead**: `U7CHUNKS` (1.5 MB) and the 144 `U7IFIX` files (0.5 MB) are in memory like `SHAPES.VGA`. Card reads in the
+  walk in Trinsic: 2, for the music, where it was 28; in reading ahead none, in both games. Cost: 2 MB of memory, so
+  about 6 MB should be the least free (8.0 measured before). `SHAPES.VGA` is still given back below 4 MB.
+- The PC build now asks for files as the badge does (`U7_ONE_CASE`, lower-case names). A recursion without end in a new shortcut was found by reading;
+  the old PC build did not run that code.
+- Exult's Android package 1.12.1 (SourceForge) has the three data files, byte for byte those that `tools/make_flx.sh` makes.
+  README sends the player there. `innoextract` cannot open the Windows installer.
+
+## Before a publication
+- History: no home folder of a user, no session line, no mail address except in the commits' author, no game file, no file
+  over 58 KB. Older commits name a folder `~/scout-data` in SCOUT.md and NOTES.md; the current ones do not.
+- Not tried by hand: the list in README.md, "Not tried yet".
+
 ## Next
-1. The owner's play test: keys, mouse, typing a name, talk, volume. The film can be skipped with Esc.
-2. The error screen: say where the game was saved.
-3. Reading ahead: the last 28 reads of a walk (`U7CHUNKS`, `u7ireg`).
-4. The owner's decision about the three data files.
+1. A short badge run of these changes: longest turn, least free PSRAM, the error screen and its time limit.
+2. The owner's play test: keys, mouse, typing a name, talk, volume.
+3. The owner's decision about the three data files.
 
 ## Lessons for the skill
 - Exult 1.12.1 (Ultima VII, both parts) is a go on paper: 32-bit heap 6.3 MB at the start, 14.7 MB peak in Britain, 1.71 MB of RV32 code without scalers, a 400x240 redraw 0.9 M host instructions. Source: SCOUT.md. Badge: no. Belongs: choosing.md, "Worked examples".
@@ -272,3 +290,6 @@ Seven runs, no crash that was not asked for. Sources: `host/slot2/*/log.txt` (no
 - Measure with the test's settings, and put the player's back after: the player's settings played a film of 2.5 minutes and an opening scene that holds the hero. Source: host/slot2/film-log.txt. Badge: yes. Belongs: 3-verify.md.
 - 200 small files of a game in one container: save 15 to 1.3 s, load 31 to 1.6 s on the badge. Source: port/u7_files.cc. Badge: yes. Belongs: storage-memory.md.
 - badgelink deletes a file in about half a second: 151 took 79 s. Source: second slot. Badge: yes. Belongs: badgelink.
+- Let the PC build take the badge's paths through the code (one case of file names, no folder `patch`), or a fault in them waits for the badge. Source: tools/host/build.py. Badge: no. Belongs: diagnostics.md, tests on the host.
+- An error screen should say what was saved and how to get it back, and go to the launcher by itself. An engine's error code can be 0. Source: patches/9a-error.patch, main/main.c. Badge: no. Belongs: port kit, the fatal screen.
+- When an engine's own data may not be in the app, look in its Android package: a zip that any player can open. Source: README.md. Badge: no. Belongs: releasing.

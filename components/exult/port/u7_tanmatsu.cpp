@@ -73,7 +73,7 @@ namespace
     TaskHandle_t gameHandle;
     TaskHandle_t leaveHandle;
     u7_fatal_fn showError;
-    char errorText[256];
+    char errorText[600];
 
     // A failed allocation is logged at once, at most 5 lines a second.
     void allocFailed( size_t size, uint32_t caps, const char * function )
@@ -355,6 +355,11 @@ namespace
         }
         sdl2_tanmatsu_quit();
     }
+}
+
+extern "C" void u7_error_text( const char * text )
+{
+    sdl2_tanmatsu_error_text( text );
 }
 
 extern "C" void sdl2_tanmatsu_error_text( const char * text )

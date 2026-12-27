@@ -58,6 +58,9 @@ bool u7_memory_low(void);
 /// Run this once beside the game, on the other core. False if it cannot.
 bool u7_run_beside(void (*work)(void*), void* arg);
 
+/// What the error screen will say when the engine ends with an error.
+void u7_error_text(const char* text);
+
 /// Leave the program (the scripted run is over).
 void u7_leave(void);
 

@@ -25,8 +25,9 @@ own licence. All of them allow this combination.
      General Public License, version 2 or later;
    - minizip (files/zip), copyright (C) 1998 Gilles Vollant, under the zlib
      licence.
-   Exult's own data files (exult.flx, exult_bg.flx, exult_si.flx), which go
-   on the card, are part of Exult and under its licence.
+   Exult's data files (exult.flx, exult_bg.flx, exult_si.flx), which the
+   player puts on the card, are not in this app. The Exult Team gives them
+   out with Exult; they also have pictures, music and film of the games.
 
 2. SDL 2.32.10 (components/exult/SDL, a git submodule) is copyright (C)
    1997-2025 Sam Lantinga, under the zlib licence. The app uses its header

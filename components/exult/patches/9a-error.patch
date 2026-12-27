@@ -1,0 +1,94 @@
+--- a/exult.cc
++++ b/exult.cc
+@@ -55,6 +55,8 @@
+ #include "gamemap.h"
+ #include "gamemgr/modmgr.h"
+ #include "gamewin.h"
++#include "u7_files.h"
++#include "u7_sys.h"
+ #include "gump_utils.h"
+ #include "ignore_unused_variable_warning.h"
+ #include "items.h"
+@@ -255,6 +257,30 @@
+ }
+ #endif
+ 
++// Tanmatsu: the emergency save, and what the player reads about it.
++static void stopped_by_error(const char* what) {
++	const char* saved = nullptr;
++	const bool  game  = gwin && gwin->get_main_actor();
++	if (game) {
++		u7_files_give_back();    // The save needs memory too.
++		try {
++			saved = gwin->MakeEmergencySave();
++		} catch (const std::exception& e) {
++			cerr << "No emergency save: " << e.what() << endl;
++		}
++	}
++	std::string text = std::string("The game stopped with an error:\n") + what + "\n\n";
++	if (saved) {
++		text += std::string("Your game was saved as \"") + saved
++				+ "\", next to your other saved games.\n\n"
++				  "To go on with it: start this app again, choose JOURNEY ONWARD, "
++				  "press S in the game, click on \"" + saved + "\" and then on LOAD.";
++	} else if (game) {
++		text += "The game could not be saved. Your older saved games are still there.";
++	}
++	u7_error_text(text.c_str());
++}
++
+ /*
+  *  Main program.
+  */
+@@ -457,11 +483,14 @@
+ 
+ 		// Tanmatsu: no verify_files() here. It reads all data files, which
+ 		// takes a minute from the card, before the save below.
+-		// make an emergency save
+-		if (gwin && gwin->get_main_actor()) {
+-			gwin->MakeEmergencySave();
+-		}
+-		result = e.get_errno();
++		stopped_by_error(e.what());
++		// Tanmatsu: errno can be 0, and that would be a good end.
++		result = e.get_errno() ? e.get_errno() : 1;
++	} catch (const std::exception& e) {
++		// Tanmatsu: no memory, most likely. Upstream ends without a save.
++		cerr << "An exception: " << e.what() << endl;
++		stopped_by_error(e.what());
++		result = 1;
+ 	}
+ 
+ 	return result;
+--- a/gamedat.cc
++++ b/gamedat.cc
+@@ -1221,7 +1221,7 @@
+ 
+ #endif
+ 
+-void Game_window::MakeEmergencySave(const char* savename) {
++const char* Game_window::MakeEmergencySave(const char* savename) {
+ 	// Using mostly std::filesystem here insteaf of U7 functions to avoid
+ 	// repeated looking up paths
+ 	// As this ups the minimum macOS to 10.15, we don't use it in the 1.12 release
+@@ -1269,6 +1269,8 @@
+ 		std::cerr << " attempting to save gamedat as \"" << savename << "\""
+ 				  << std::endl;
+ 		save_gamedat(freesaveindex, savename);
++		return savename;
+ 	}
+ #endif
++	return nullptr;
+ }
+--- a/gamewin.h
++++ b/gamewin.h
+@@ -758,7 +758,8 @@
+ 	// It preserves the existing GAMEDAT
+ 	// and it does not paint the saving game message on screen or create the
+ 	// miniscreenshot
+-	void MakeEmergencySave(const char* savename=nullptr);
++	// Tanmatsu: the name of the saved game, or nullptr if there is none.
++	const char* MakeEmergencySave(const char* savename=nullptr);
+ 
+ #ifdef HAVE_ZIP_SUPPORT
+ private:
